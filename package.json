@@ -1,0 +1,31 @@
+{
+  "name": "ximing-talent-review",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "format": "prettier --write src tests"
+  },
+  "dependencies": {
+    "dexie": "^4.4.6",
+    "papaparse": "^5.7.0",
+    "react": "latest",
+    "react-dom": "latest"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.63.0",
+    "@types/papaparse": "^5.5.2",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "prettier": "^3.9.9",
+    "vitest": "^5.0.1",
+    "vite": "latest",
+    "typescript": "latest",
+    "@vitejs/plugin-react": "latest",
+    "vite-plugin-singlefile": "^2.3.3"
+  }
+}

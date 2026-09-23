@@ -473,6 +473,8 @@ type AppError = {
 - 只有在出现真实性能问题时再引入虚拟列表或更复杂缓存。
 - 加密、备份、恢复和日志应早于视觉优化完成。
 
+后续版本的项目管理能力作为独立领域模块加入：`domain/project-registry`、`features/owner/project-management` 和 `storage/project-registry-repository`。它负责项目元数据、创建、打开、切换、备份导入和删除；具体项目业务数据仍由各业务领域模块负责。
+
 ## 14. 架构验收标准
 
 - React 组件不直接读写 IndexedDB。

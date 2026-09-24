@@ -80,6 +80,15 @@ export type Project = {
   keys: { publicKey: JsonWebKey; privateKey: JsonWebKey };
   returnSecrets: Record<string, string>;
 };
+export type ProjectStatus = "未配置" | "配置中" | "评估中" | "已完成";
+export type ProjectMetadata = {
+  projectId: string;
+  name: string;
+  organization: string;
+  period: string;
+  lastOpenedAt?: string;
+  status: ProjectStatus;
+};
 export type EvaluatorData = {
   project: Project;
   evaluatorId: string;
@@ -201,6 +210,33 @@ export function newProject(keys: Project["keys"]): Project {
     batches: [],
     keys,
     returnSecrets: {},
+  };
+}
+export function projectStatus(p: Project): ProjectStatus {
+  if (
+    !p.organization ||
+    !p.name ||
+    !p.period ||
+    !p.potential.length ||
+    !p.risk.length
+  )
+    return "未配置";
+  if (!p.evaluators.length || !p.employees.length || !p.bundleId)
+    return "配置中";
+  if (p.employees.some((e) => !p.raw[e.id])) return "评估中";
+  return p.batches.length ? "已完成" : "评估中";
+}
+export function projectMetadata(
+  p: Project,
+  lastOpenedAt?: string,
+): ProjectMetadata {
+  return {
+    projectId: p.id,
+    name: p.name,
+    organization: p.organization,
+    period: p.period,
+    lastOpenedAt,
+    status: projectStatus(p),
   };
 }
 export function validateAssessment(p: Project, value: Assessment): void {

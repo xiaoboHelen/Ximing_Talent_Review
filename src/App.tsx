@@ -34,6 +34,7 @@ import {
 } from "./file-format/files";
 import { report } from "./reports/report";
 import { AssessmentForm } from "./features/AssessmentForm";
+import { ProjectManager } from "./features/ProjectManager";
 import {
   applyChange,
   currentPerformance,
@@ -52,6 +53,7 @@ export default function App() {
   const [p, setP] = useState<Project | null>(null),
     [ev, setEv] = useState<EvaluatorData | null>(null),
     [password, setPassword] = useState(""),
+    [localProjectId, setLocalProjectId] = useState(""),
     [mode, setMode] = useState(bundle ? "evaluator" : "landing"),
     [page, setPage] = useState("项目概览"),
     [message, setMessage] = useState(""),
@@ -84,7 +86,7 @@ export default function App() {
   }
   async function persist(n: Project, action: string, detail = "主理人操作") {
     audit(n, action, detail);
-    await vault.save("owner", n, password);
+    await vault.saveProject(localProjectId || n.id, n, password);
     setP(n);
     setMessage("已加密保存");
   }
@@ -92,7 +94,7 @@ export default function App() {
     if (p)
       await run(async () => {
         const n = applyChange(p, fn, action);
-        await vault.save("owner", n, password);
+        await vault.saveProject(localProjectId || n.id, n, password);
         setP(n);
         setMessage("已加密保存");
       });
@@ -141,6 +143,18 @@ export default function App() {
       )}
     </>
   );
+  if (!p && !ev && mode === "owner")
+    return (
+      <ProjectManager
+        onBack={() => setMode("landing")}
+        onOpen={(project, pass, id, created) => {
+          setP(project);
+          setPassword(pass);
+          setLocalProjectId(id);
+          setPage(created ? "配置向导" : "项目概览");
+        }}
+      />
+    );
   if (!p && !ev)
     return (
       <div className="landing">
@@ -931,8 +945,24 @@ export default function App() {
             </div>
           </div>
         ))}
-        <button className="nav-parent" onClick={() => location.reload()}>
-          锁定项目
+        <button
+          className="nav-parent"
+          disabled={busy}
+          onClick={() => {
+            setP(null);
+            setPassword("");
+            setLocalProjectId("");
+            setPending(null);
+            setTemplate(undefined);
+            setSelected("");
+            setA(emptyAssessment());
+            setTab("九宫格");
+            setMessage("");
+            setPage("项目概览");
+            setMode("owner");
+          }}
+        >
+          锁定并切换项目
         </button>
       </aside>
       <main className="main">

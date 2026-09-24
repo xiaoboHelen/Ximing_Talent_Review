@@ -19,6 +19,11 @@ export function AssessmentForm({
     <div className="form-stack">
       {[...p.potential, ...p.risk].map((q) => (
         <label key={q.id}>
+          {q.dimension && (
+            <strong>
+              {p.dimensions?.find((d) => d.id === q.dimension)?.name} ·{" "}
+            </strong>
+          )}
           {q.text}
           <select
             value={
@@ -44,30 +49,52 @@ export function AssessmentForm({
                 {i + 1} · {v}
               </option>
             ))}
-            <option value="unknown">不了解</option>
+            {p.modelVersion !== 2 && <option value="unknown">不了解</option>}
           </select>
         </label>
       ))}
-      {mobilityLabels.map((v, i) => (
-        <label key={v}>
-          {v}
-          <select
-            value={a.mobility[i]}
-            onChange={(e) =>
-              update({
-                mobility: a.mobility.map((x, j) =>
-                  j === i ? e.target.value : x,
-                ),
-              })
-            }
-          >
-            <option value="">请选择</option>
-            {["愿意", "不愿意", "有条件", "不了解"].map((x) => (
-              <option key={x}>{x}</option>
-            ))}
-          </select>
-        </label>
-      ))}
+      {(p.mobilityQuestions?.map((q) => q.text) ?? mobilityLabels).map(
+        (v, i) => (
+          <label key={v}>
+            {v}
+            <select
+              value={a.mobility[i] ?? ""}
+              onChange={(e) =>
+                update({
+                  mobility: (
+                    p.mobilityQuestions?.map((_, j) => a.mobility[j] ?? "") ??
+                    a.mobility
+                  ).map((x, j) => (j === i ? e.target.value : x)),
+                })
+              }
+            >
+              <option value="">请选择</option>
+              {["愿意", "不愿意", "有条件", "不了解"].map((x) => (
+                <option key={x}>{x}</option>
+              ))}
+            </select>
+            {p.modelVersion === 2 && a.mobility[i] === "有条件" && (
+              <label>
+                条件说明（必填）
+                <textarea
+                  value={a.mobilityConditions?.[i] ?? ""}
+                  onChange={(e) =>
+                    update({
+                      mobilityConditions: (
+                        p.mobilityQuestions ?? mobilityLabels
+                      ).map((_, j) =>
+                        i === j
+                          ? e.target.value
+                          : (a.mobilityConditions?.[j] ?? ""),
+                      ),
+                    })
+                  }
+                />
+              </label>
+            )}
+          </label>
+        ),
+      )}
       {(["strengths", "needs", "advice", "mobilityNote"] as const).map(
         (k, i) => (
           <label key={k}>

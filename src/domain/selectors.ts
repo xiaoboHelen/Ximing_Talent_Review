@@ -1,9 +1,13 @@
-import { audit, type Employee, type Level, type Project } from "./model";
+import {
+  audit,
+  performanceLevel,
+  type Employee,
+  type Level,
+  type Project,
+} from "./model";
 
 export function currentPerformance(p: Project, e: Employee): Level {
-  return (
-    p.current[e.id]?.performance ?? p.performanceMap[e.performance] ?? "未知"
-  );
+  return p.current[e.id]?.performance ?? performanceLevel(p, e);
 }
 
 export function developmentReasons(p: Project, id: string): string[] {

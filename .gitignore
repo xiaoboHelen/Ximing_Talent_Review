@@ -34,6 +34,8 @@ Thumbs.db
 *.talent-return
 local-data/
 exports/
+/潜力问卷参考（某车企五大领导力）.xlsx
+/~$潜力问卷参考（某车企五大领导力）.xlsx
 
 # Test artifacts
 playwright-report/

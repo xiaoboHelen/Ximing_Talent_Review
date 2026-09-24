@@ -1,3 +1,4 @@
+import { defaultQuestions } from "./default-questions";
 export type Level = "低" | "中" | "高" | "未知";
 export type Readiness = "Ready Now" | "1–3 Yrs" | "3+ Yrs";
 export type Question = {
@@ -5,6 +6,18 @@ export type Question = {
   text: string;
   reverse: boolean;
   weight: number;
+  dimension?: string;
+};
+export type PerformanceRule = {
+  grade: string;
+  score: number;
+  label: string;
+};
+export type PerformanceRules = {
+  gradeMap: PerformanceRule[];
+  yearWeights: [number, number, number];
+  highBoundary: number;
+  mediumBoundary: number;
 };
 export type Evaluator = {
   id: string;
@@ -19,6 +32,8 @@ export type Employee = {
   position: string;
   evaluatorId: string;
   performance: string;
+  performancePrevious?: string;
+  performanceEarlier?: string;
 };
 export type Position = { id: string; name: string; department: string };
 export type Recommendation = { positionId: string; readiness: Readiness };
@@ -28,6 +43,7 @@ export type Assessment = {
   needs: string;
   advice: string;
   mobility: string[];
+  mobilityConditions?: string[];
   mobilityNote: string;
   recommendations: Recommendation[];
 };
@@ -58,6 +74,13 @@ export type Submission = {
 };
 export type Log = { id: string; at: string; action: string; detail: string };
 export type Project = {
+  modelVersion?: 2;
+  configurationComplete?: boolean;
+  departmentScope?: string;
+  evaluatorLevel?: string;
+  employeeLevel?: string;
+  dimensions?: { id: string; name: string; definition: string }[];
+  mobilityQuestions?: { id: string; text: string; requireCondition: boolean }[];
   id: string;
   name: string;
   organization: string;
@@ -68,6 +91,7 @@ export type Project = {
   potentialThresholds: [number, number];
   riskThresholds: [number, number];
   performanceMap: Record<string, Level>;
+  performanceRules?: PerformanceRules;
   evaluators: Evaluator[];
   employees: Employee[];
   positions: Position[];
@@ -133,6 +157,28 @@ export function score(
   answers: Assessment["answers"],
   thresholds: [number, number],
 ): Level {
+  const dimensions = [
+    ...new Set(questions.map((q) => q.dimension).filter(Boolean)),
+  ] as string[];
+  if (dimensions.length > 1) {
+    const means = dimensions
+      .map((d) => {
+        let s = 0,
+          w = 0;
+        for (const q of questions.filter((x) => x.dimension === d)) {
+          const n = answers[q.id];
+          if (typeof n === "number" && n >= 1 && n <= 6) {
+            s += (q.reverse ? 7 - n : n) * q.weight;
+            w += q.weight;
+          }
+        }
+        return w ? s / w : null;
+      })
+      .filter((x): x is number => x !== null);
+    if (!means.length) return "未知";
+    const mean = means.reduce((a, b) => a + b, 0) / means.length;
+    return mean < thresholds[0] ? "低" : mean < thresholds[1] ? "中" : "高";
+  }
   let sum = 0,
     weight = 0;
   for (const q of questions) {
@@ -149,12 +195,27 @@ export function score(
 export function complete(p: Project, a?: Assessment): boolean {
   return (
     !!a &&
-    [...p.potential, ...p.risk].every((q) => Object.hasOwn(a.answers, q.id)) &&
+    [...p.potential, ...p.risk].every((q) =>
+      p.modelVersion === 2
+        ? Number.isInteger(a.answers[q.id]) &&
+          Number(a.answers[q.id]) >= 1 &&
+          Number(a.answers[q.id]) <= 6
+        : Object.hasOwn(a.answers, q.id),
+    ) &&
     !!a.strengths.trim() &&
     !!a.needs.trim() &&
     !!a.advice.trim() &&
-    a.mobility.length === 4 &&
-    a.mobility.every(Boolean)
+    a.mobility.length === (p.mobilityQuestions?.length ?? 4) &&
+    a.mobility.every((v) =>
+      ["愿意", "有条件", "不愿意", "不了解"].includes(v),
+    ) &&
+    (p.modelVersion !== 2 ||
+      a.mobility.every(
+        (v, i) =>
+          v !== "有条件" ||
+          (typeof a.mobilityConditions?.[i] === "string" &&
+            !!a.mobilityConditions[i].trim()),
+      ))
   );
 }
 export function baseline(
@@ -163,12 +224,51 @@ export function baseline(
   a: Assessment,
 ): Current {
   return {
-    performance: p.performanceMap[employee.performance] ?? "未知",
-    potential: score(p.potential, a.answers, p.potentialThresholds),
-    risk: score(p.risk, a.answers, p.riskThresholds),
+    performance: performanceLevel(p, employee),
+    potential:
+      p.modelVersion === 2 &&
+      p.potential.some(
+        (q) =>
+          !Number.isInteger(a.answers[q.id]) ||
+          Number(a.answers[q.id]) < 1 ||
+          Number(a.answers[q.id]) > 6,
+      )
+        ? "未知"
+        : score(p.potential, a.answers, p.potentialThresholds),
+    risk:
+      p.modelVersion === 2 &&
+      p.risk.some(
+        (q) =>
+          !Number.isInteger(a.answers[q.id]) ||
+          Number(a.answers[q.id]) < 1 ||
+          Number(a.answers[q.id]) > 6,
+      )
+        ? "未知"
+        : score(p.risk, a.answers, p.riskThresholds),
     assessment: structuredClone(a),
     dirty: false,
   };
+}
+export function performanceLevel(p: Project, e: Employee): Level {
+  if (p.modelVersion !== 2 || !p.performanceRules)
+    return p.performanceMap[e.performance] ?? "未知";
+  const r = p.performanceRules;
+  let total = 0,
+    weight = 0;
+  for (const [i, grade] of [
+    e.performance,
+    e.performancePrevious,
+    e.performanceEarlier,
+  ].entries()) {
+    if (!grade) continue;
+    const mapped = r.gradeMap.find((g) => g.grade === grade);
+    if (!mapped) return "未知";
+    total += mapped.score * r.yearWeights[i];
+    weight += r.yearWeights[i];
+  }
+  if (!weight) return "未知";
+  const mean = total / weight;
+  return mean >= r.highBoundary ? "高" : mean >= r.mediumBoundary ? "中" : "低";
 }
 export function audit(p: Project, action: string, detail: string) {
   p.logs.push({
@@ -185,17 +285,25 @@ export function newProject(keys: Project["keys"]): Project {
     organization: "",
     period: new Date().getFullYear().toString(),
     bundleId: "",
-    potential: [
-      "能够快速学习并应用新知识",
-      "能够处理复杂问题",
-      "能够协作并影响他人",
-      "愿意承担更大职责",
-    ].map((text, i) => ({ id: `p${i}`, text, reverse: false, weight: 1 })),
-    risk: [
-      "近期表达了离职或外部求职意向",
-      "近期对工作或发展机会明显不满",
-      "近期出现持续投入下降的迹象",
-    ].map((text, i) => ({ id: `r${i}`, text, reverse: false, weight: 1 })),
+    performanceRules: {
+      gradeMap: [
+        { grade: "A", score: 5, label: "高" },
+        { grade: "B", score: 4, label: "中" },
+        { grade: "C", score: 3, label: "低" },
+      ],
+      yearWeights: [0.5, 0.3, 0.2],
+      highBoundary: 4.5,
+      mediumBoundary: 3.5,
+    },
+    modelVersion: 2,
+    configurationComplete: false,
+    departmentScope: "",
+    evaluatorLevel: "",
+    employeeLevel: "",
+    dimensions: structuredClone(defaultQuestions.dimensions),
+    mobilityQuestions: structuredClone(defaultQuestions.mobility),
+    potential: structuredClone(defaultQuestions.potential),
+    risk: structuredClone(defaultQuestions.risk),
     potentialThresholds: [3, 4.5],
     riskThresholds: [3, 4.5],
     performanceMap: { A: "高", B: "中", C: "低" },

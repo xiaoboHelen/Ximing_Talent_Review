@@ -49,6 +49,8 @@ describe("离线核心流程", () => {
   });
   it("分发隔离、回收认证、保留原始值与报告转义", async () => {
     const p = newProject(await createKeys());
+    p.organization = "虚构组织";
+    p.configurationComplete = true;
     p.bundleId = "b1";
     p.evaluators = [
       {
@@ -97,6 +99,7 @@ describe("离线核心流程", () => {
     const a = emptyAssessment();
     for (const q of [...p.potential, ...p.risk]) a.answers[q.id] = 5;
     a.mobility = ["愿意", "不了解", "有条件", "不愿意"];
+    a.mobilityConditions = ["", "", "需要培训支持", ""];
     a.strengths = "<script>alert(1)</script>";
     a.needs = "提升";
     a.advice = "学习";

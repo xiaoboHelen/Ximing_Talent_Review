@@ -627,3 +627,53 @@ progress {
     font-size: 36px;
   }
 }
+.wizard-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: #12212dbb;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+.wizard-overlay > div {
+  width: min(1000px, 100%);
+  max-height: 90vh;
+  overflow: auto;
+  border-radius: 18px;
+}
+.wizard-panel {
+  background: white;
+  padding: 28px;
+}
+.wizard-panel fieldset {
+  border: 0;
+  padding: 0;
+  min-width: 0;
+}
+.wizard-panel .form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 18px;
+}
+.wizard-panel label {
+  display: block;
+  margin: 12px 0;
+}
+.wizard-dimension {
+  border: 1px solid #d4dee3;
+  border-radius: 12px;
+  padding: 18px;
+  margin: 18px 0;
+}
+.wizard-question {
+  border-top: 1px solid #e0e8ee;
+  padding: 10px 0;
+}
+.wizard-footer {
+  margin-top: 24px;
+  position: sticky;
+  bottom: 0;
+  background: white;
+  padding: 12px 0;
+}

@@ -1,6 +1,7 @@
 import Papa from "papaparse";
 import type { Project, EvaluatorData, Submission } from "../domain/model";
 import { complete, validateAssessment } from "../domain/model";
+import { validateConfiguration } from "../domain/configuration";
 import { seal, verify, type Sealed } from "../crypto/vault";
 export type Bundle = {
   format: "talent-evaluator";
@@ -46,6 +47,8 @@ export const templates = {
       position: "示例岗位",
       evaluatorId: "R001",
       performance: "A",
+      performancePrevious: "B",
+      performanceEarlier: "B",
     },
   ],
   positions: [{ id: "K001", name: "示例关键岗位", department: "示例部门" }],
@@ -66,7 +69,11 @@ export async function parseCsv(
   const errors = result.errors.map(
     (e) => `第 ${(e.row ?? 0) + 2} 行：${e.message}`,
   );
-  const required = Object.keys(templates[kind][0]);
+  const optional =
+    kind === "employees" ? ["performancePrevious", "performanceEarlier"] : [];
+  const required = Object.keys(templates[kind][0]).filter(
+    (k) => !optional.includes(k),
+  );
   for (const k of required)
     if (!result.meta.fields?.includes(k)) errors.push(`缺少列 ${k}`);
   const ids = new Set<string>();
@@ -82,16 +89,30 @@ export async function parseCsv(
         errors.push(`第 ${i + 2} 行：评估人不存在`);
       if (!Object.hasOwn(p.performanceMap, r.performance))
         errors.push(`第 ${i + 2} 行：绩效等级未映射`);
+      for (const key of optional)
+        if (
+          r[key] &&
+          !(p.modelVersion === 2
+            ? p.performanceRules?.gradeMap.some((g) => g.grade === r[key])
+            : Object.hasOwn(p.performanceMap, r[key]))
+        )
+          errors.push(`第 ${i + 2} 行：${key} 绩效等级未映射`);
     }
   });
   if (!result.data.length) errors.push("文件没有数据");
   if (result.data.length > 1000) errors.push("首版每类最多 1000 条");
   if (errors.length) throw Error(errors.join("\n"));
   return result.data.map((r) =>
-    Object.fromEntries(required.map((k) => [k, r[k]])),
+    Object.fromEntries(
+      [...required, ...optional.filter((k) => r[k])].map((k) => [k, r[k]]),
+    ),
   );
 }
 export async function buildBundle(p: Project): Promise<Bundle> {
+  if (p.modelVersion === 2) {
+    if (!p.configurationComplete) throw Error("请先完成配置向导");
+    validateConfiguration(p);
+  }
   const entries: Bundle["entries"] = [];
   for (const evaluator of p.evaluators) {
     const subset = structuredClone(p);

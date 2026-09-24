@@ -5,6 +5,7 @@ import {
   complete,
   displayName,
   emptyAssessment,
+  mobilityLabels,
   newProject,
   type Project,
   type EvaluatorData,
@@ -33,6 +34,8 @@ import {
   templates,
 } from "./file-format/files";
 import { report } from "./reports/report";
+import { ConfigurationWizard } from "./features/ConfigurationWizard";
+import { validateConfiguration } from "./domain/configuration";
 import { AssessmentForm } from "./features/AssessmentForm";
 import { ProjectManager } from "./features/ProjectManager";
 import {
@@ -151,7 +154,12 @@ export default function App() {
           setP(project);
           setPassword(pass);
           setLocalProjectId(id);
-          setPage(created ? "配置向导" : "项目概览");
+          setPage(
+            created ||
+              (project.modelVersion === 2 && !project.configurationComplete)
+              ? "配置向导"
+              : "项目概览",
+          );
         }}
       />
     );
@@ -834,89 +842,157 @@ export default function App() {
   }
   function reference(risk: boolean) {
     return (
-      <table>
-        <thead>
-          <tr>
-            <th>员工</th>
-            <th>原始值</th>
-            <th>当前值</th>
-            <th>来源</th>
-          </tr>
-        </thead>
-        <tbody>
-          {project.employees
-            .filter((e) => project.current[e.id])
-            .map((e) => (
-              <tr key={e.id}>
-                <td>{displayName(e)}</td>
-                <td>
-                  {risk
-                    ? baseline(project, e, project.raw[e.id]).risk
-                    : project.raw[e.id].mobility.join(" / ")}
-                </td>
-                <td>
-                  {risk ? (
-                    <select
-                      value={project.current[e.id].risk}
-                      onChange={(ev) =>
-                        adjust(
-                          e.id,
-                          { risk: ev.target.value as Level },
-                          "风险校准",
-                        )
-                      }
-                    >
-                      {[...levels, "未知"].map((v) => (
-                        <option key={v}>{v}</option>
-                      ))}
-                    </select>
-                  ) : (
-                    project.current[e.id].assessment.mobility.map((v, i) => (
+      <>
+        {!risk && (
+          <div className="panel">
+            <h3>跨团队意愿分布</h3>
+            <p>每题以已回收人数为分母；不了解单独统计，不计入潜力或风险。</p>
+            {(
+              project.mobilityQuestions?.map((q) => q.text) ?? mobilityLabels
+            ).map((text, i) => {
+              const values = Object.values(project.current).map(
+                (c) => c.assessment.mobility[i],
+              );
+              return (
+                <p key={i}>
+                  <strong>{text}：</strong>
+                  {["愿意", "有条件", "不愿意", "不了解"]
+                    .map((v) => {
+                      const n = values.filter((x) => x === v).length;
+                      return `${v} ${n} 人（${values.length ? ((n / values.length) * 100).toFixed(1) : "0"}%）`;
+                    })
+                    .join(" / ")}
+                </p>
+              );
+            })}
+          </div>
+        )}
+        <table>
+          <thead>
+            <tr>
+              <th>员工</th>
+              <th>原始值</th>
+              <th>当前值</th>
+              <th>来源</th>
+            </tr>
+          </thead>
+          <tbody>
+            {project.employees
+              .filter((e) => project.current[e.id])
+              .map((e) => (
+                <tr key={e.id}>
+                  <td>{displayName(e)}</td>
+                  <td>
+                    {risk
+                      ? baseline(project, e, project.raw[e.id]).risk
+                      : project.raw[e.id].mobility
+                          .map(
+                            (v, i) =>
+                              `${project.mobilityQuestions?.[i]?.text ?? mobilityLabels[i]}：${v}${v === "有条件" ? `（${project.raw[e.id].mobilityConditions?.[i] ?? "未记录条件"}）` : ""}`,
+                          )
+                          .join(" / ")}
+                  </td>
+                  <td>
+                    {risk ? (
                       <select
-                        aria-label={`${e.name}意愿${i}`}
-                        key={i}
-                        value={v}
-                        onChange={(ev) => {
-                          const c = project.current[e.id];
+                        value={project.current[e.id].risk}
+                        onChange={(ev) =>
                           adjust(
                             e.id,
-                            {
-                              assessment: {
-                                ...c.assessment,
-                                mobility: c.assessment.mobility.map((x, j) =>
-                                  j === i ? ev.target.value : x,
-                                ),
-                              },
-                            },
-                            "意愿校准",
-                          );
-                        }}
+                            { risk: ev.target.value as Level },
+                            "风险校准",
+                          )
+                        }
                       >
-                        {["愿意", "不愿意", "有条件", "不了解"].map((x) => (
-                          <option key={x}>{x}</option>
+                        {[...levels, "未知"].map((v) => (
+                          <option key={v}>{v}</option>
                         ))}
                       </select>
-                    ))
-                  )}
-                </td>
-                <td>
-                  {JSON.stringify(
-                    risk
-                      ? project.current[e.id].risk
-                      : project.current[e.id].assessment.mobility,
-                  ) ===
-                  JSON.stringify(
-                    risk
-                      ? baseline(project, e, project.raw[e.id]).risk
-                      : project.raw[e.id].mobility,
-                  )
-                    ? "评估人"
-                    : "HR 校准"}
-                </td>
-              </tr>
-            ))}
-        </tbody>
-      </table>
+                    ) : (
+                      project.current[e.id].assessment.mobility.map((v, i) => (
+                        <label key={i}>
+                          {project.mobilityQuestions?.[i]?.text ??
+                            mobilityLabels[i]}
+                          <select
+                            aria-label={`${e.name}意愿${i}`}
+                            key={i}
+                            value={v}
+                            onChange={(ev) => {
+                              const c = project.current[e.id];
+                              let condition =
+                                c.assessment.mobilityConditions?.[i] ?? "";
+                              if (
+                                project.modelVersion === 2 &&
+                                ev.target.value === "有条件"
+                              ) {
+                                const entered = prompt(
+                                  "请填写该项意愿的条件说明",
+                                  condition,
+                                );
+                                if (!entered?.trim()) {
+                                  setMessage(
+                                    "有条件必须填写条件说明，未保存本次修改",
+                                  );
+                                  return;
+                                }
+                                condition = entered.trim();
+                              }
+                              adjust(
+                                e.id,
+                                {
+                                  assessment: {
+                                    ...c.assessment,
+                                    mobilityConditions:
+                                      c.assessment.mobility.map((_, j) =>
+                                        i === j
+                                          ? condition
+                                          : (c.assessment.mobilityConditions?.[
+                                              j
+                                            ] ?? ""),
+                                      ),
+                                    mobility: c.assessment.mobility.map(
+                                      (x, j) => (j === i ? ev.target.value : x),
+                                    ),
+                                  },
+                                },
+                                "意愿校准",
+                              );
+                            }}
+                          >
+                            {["愿意", "不愿意", "有条件", "不了解"].map((x) => (
+                              <option key={x}>{x}</option>
+                            ))}
+                          </select>
+                          {v === "有条件" && (
+                            <span>
+                              条件：
+                              {project.current[e.id].assessment
+                                .mobilityConditions?.[i] ?? "未记录条件"}
+                            </span>
+                          )}
+                        </label>
+                      ))
+                    )}
+                  </td>
+                  <td>
+                    {JSON.stringify(
+                      risk
+                        ? project.current[e.id].risk
+                        : project.current[e.id].assessment.mobility,
+                    ) ===
+                    JSON.stringify(
+                      risk
+                        ? baseline(project, e, project.raw[e.id]).risk
+                        : project.raw[e.id].mobility,
+                    )
+                      ? "评估人"
+                      : "HR 校准"}
+                  </td>
+                </tr>
+              ))}
+          </tbody>
+        </table>
+      </>
     );
   }
   return (
@@ -978,109 +1054,20 @@ export default function App() {
         <section className="content">
           {notice}
           {page === "配置向导" && (
-            <form
-              className="panel"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const f = new FormData(e.currentTarget);
-                change((n) => {
-                  n.name = String(f.get("name"));
-                  n.organization = String(f.get("organization"));
-                  n.period = String(f.get("period"));
-                  if (!n.bundleId) {
-                    const pot = JSON.parse(String(f.get("potential"))),
-                      risk = JSON.parse(String(f.get("risk"))),
-                      map = JSON.parse(String(f.get("mapping"))),
-                      ids = new Set();
-                    for (const list of [pot, risk]) {
-                      if (!Array.isArray(list) || !list.length)
-                        throw Error("题库不能为空");
-                      for (const q of list) {
-                        if (
-                          !q.id ||
-                          ids.has(q.id) ||
-                          !q.text ||
-                          typeof q.reverse !== "boolean" ||
-                          !Number.isFinite(q.weight) ||
-                          q.weight <= 0
-                        )
-                          throw Error("题目编号须唯一、权重须为正数");
-                        ids.add(q.id);
-                      }
-                    }
-                    if (
-                      !map ||
-                      Array.isArray(map) ||
-                      !Object.keys(map).length ||
-                      Object.values(map).some(
-                        (v) => !levels.includes(v as Level),
-                      )
-                    )
-                      throw Error("映射等级只能是低、中、高");
-                    n.potential = pot;
-                    n.risk = risk;
-                    n.performanceMap = map;
-                    for (const k of [
-                      "potentialThresholds",
-                      "riskThresholds",
-                    ] as const) {
-                      const a = Number(f.get(k + "0")),
-                        b = Number(f.get(k + "1"));
-                      if (!(a >= 1 && a < b && b <= 6))
-                        throw Error("阈值须满足 1 ≤ 低中分界 < 中高分界 ≤ 6");
-                      n[k] = [a, b];
-                    }
-                  }
-                }, "保存配置");
+            <ConfigurationWizard
+              key={localProjectId}
+              project={project}
+              busy={busy}
+              onSave={async (draft) => {
+                const n = structuredClone(project);
+                Object.assign(n, draft);
+                await persist(
+                  n,
+                  draft.configurationComplete ? "完成配置" : "保存配置草稿",
+                  "保存可视化配置向导",
+                );
               }}
-            >
-              {(["name", "organization", "period"] as const).map((k, i) => (
-                <label key={k}>
-                  {["项目名称", "组织", "周期"][i]}
-                  <input name={k} required defaultValue={project[k]} />
-                </label>
-              ))}
-              <p>
-                首次分发后冻结模型。反向题按
-                7−原始分计分，未知项不参与均分。当前采用 JSON 编辑题库，id
-                编号必须唯一。
-              </p>
-              {[
-                ["potential", "潜力题库", project.potential],
-                ["risk", "风险题库", project.risk],
-                ["mapping", "绩效映射", project.performanceMap],
-              ].map(([k, title, value]) => (
-                <label key={String(k)}>
-                  {String(title)}
-                  <textarea
-                    className="code-input"
-                    name={String(k)}
-                    disabled={!!project.bundleId}
-                    defaultValue={JSON.stringify(value, null, 2)}
-                  />
-                </label>
-              ))}
-              {(["potentialThresholds", "riskThresholds"] as const).map((k) => (
-                <div key={k}>
-                  <h4>{k === "potentialThresholds" ? "潜力" : "风险"}阈值</h4>
-                  {project[k].map((v, i) => (
-                    <label key={i}>
-                      {i ? "中高分界" : "低中分界"}
-                      <input
-                        type="number"
-                        step="0.1"
-                        name={k + i}
-                        defaultValue={v}
-                        disabled={!!project.bundleId}
-                      />
-                    </label>
-                  ))}
-                </div>
-              ))}
-              <button className="primary" disabled={busy}>
-                保存配置
-              </button>
-            </form>
+            />
           )}
           {page === "数据导入与导出" && (
             <>
@@ -1153,6 +1140,11 @@ export default function App() {
                         !project.evaluators.length
                       )
                         throw Error("请先导入人员");
+                      if (project.modelVersion === 2) {
+                        if (!project.configurationComplete)
+                          throw Error("请先完成首次配置向导");
+                        validateConfiguration(project);
+                      }
                       const n = structuredClone(project);
                       if (!n.bundleId) {
                         n.bundleId = crypto.randomUUID();

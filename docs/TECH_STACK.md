@@ -221,3 +221,12 @@ npm run preview
 - 密码加密无法替代企业内部文件分发和终端安全管理。
 - 1000 人以上或长期多项目管理可能需要服务端或桌面数据库架构。
 
+
+## 模型 v2 技术修订（2026-09-24）
+
+- 无新增运行依赖。已审核通用题库编译进单文件 HTML；不在运行时读取 local-data 或原 Excel。
+- Project 增加可选 modelVersion=2、configurationComplete、基本信息扩展、dimensions、mobilityQuestions、performanceRules；Question 增加 dimension；Employee 增加两列可选历史绩效；Assessment 增加 mobilityConditions。
+- 缺少 modelVersion 的项目按旧模型计算，无破坏性迁移，备份和评估加密容器格式维持兼容。新项目分发在生成入口及 buildBundle 双重校验配置。
+- UI 使用受控草稿状态，标签切换不卸载数据；成功加密保存后更新工作区。完成配置集中校验，冻结后禁用模型控件。
+- 性能计算与显示共用 performanceLevel；所有九宫格原始结果用 baseline 计算，当前校准结果优先。题库分组与反向题在纯函数中计算。
+- 自动测试覆盖配置校验、评分、意愿说明、旧版兼容及向导操作；构建后另做 file:// 浏览器检查。

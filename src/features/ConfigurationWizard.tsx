@@ -15,10 +15,8 @@ export function ConfigurationWizard({
   const [step, setStep] = useState(0);
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
-  const [dismissed, setDismissed] = useState(false);
   const frozen = !!project.bundleId;
-  const modal =
-    project.modelVersion === 2 && !project.configurationComplete && !dismissed;
+  const modal = project.modelVersion === 2 && project.firstWizardShown === false;
   const dialog = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (modal) dialog.current?.focus();
@@ -37,6 +35,7 @@ export function ConfigurationWizard({
         next.configurationComplete = true;
       } else if (next.modelVersion === 2 && !frozen)
         next.configurationComplete = false;
+      next.firstWizardShown = true;
       if (next.modelVersion === 2 && next.performanceRules)
         next.performanceMap = Object.fromEntries(
           next.performanceRules.gradeMap.map((g) => [
@@ -75,38 +74,7 @@ export function ConfigurationWizard({
                   onChange={(e) => update(q.id, { text: e.target.value })}
                 />
               </label>
-              <div className="row">
-                <label>
-                  题目权重
-                  <input
-                    type="number"
-                    min="0.1"
-                    step="0.1"
-                    value={q.weight}
-                    onChange={(e) =>
-                      update(q.id, { weight: Number(e.target.value) })
-                    }
-                  />
-                </label>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={q.reverse}
-                    onChange={(e) =>
-                      update(q.id, { reverse: e.target.checked })
-                    }
-                  />
-                  反向计分
-                </label>
-                <button
-                  type="button"
-                  onClick={() =>
-                    patch({ [kind]: draft[kind].filter((x) => x.id !== q.id) })
-                  }
-                >
-                  删除题目
-                </button>
-              </div>
+              <button className="icon-delete" aria-label="删除题目" type="button" onClick={() => patch({ [kind]: draft[kind].filter((x) => x.id !== q.id) })}>×</button>
             </div>
           ))}
         <button
@@ -118,8 +86,6 @@ export function ConfigurationWizard({
                 {
                   id: crypto.randomUUID(),
                   text: "",
-                  reverse: false,
-                  weight: 1,
                   ...(dimension ? { dimension } : {}),
                 },
               ],
@@ -159,7 +125,7 @@ export function ConfigurationWizard({
         {step === 0 && (
           <div className="form-grid">
             {(
-              [
+                [
                 ["name", "项目名称"],
                 ["organization", "组织/团队名称"],
                 ["period", "盘点周期"],
@@ -176,6 +142,8 @@ export function ConfigurationWizard({
                 />
               </label>
             ))}
+            {([['organizationColumn','组织/团队归属列名'],['evaluatorRole','评估人角色'],['employeeRole','被评估人角色'],['evaluatorLevelColumn','评估人职级列名'],['employeeLevelColumn','被评估人职级列名']] as const).map(([k,l])=><label key={k}>{l}<input value={(draft as any)[k]??''} onChange={e=>patch({[k]:e.target.value})}/></label>)}
+            <div><strong>可选职级列表</strong>{(draft.levels??[]).map((v,i)=><div className="row" key={i}><input value={v} onChange={e=>patch({levels:(draft.levels??[]).map((x,j)=>i===j?e.target.value:x)})}/><button className="icon-delete" type="button" onClick={()=>patch({levels:(draft.levels??[]).filter((_,j)=>j!==i)})}>×</button></div>)}<button type="button" onClick={()=>patch({levels:[...(draft.levels??[]),'']})}>添加职级</button></div>
           </div>
         )}
         <fieldset disabled={frozen}>
@@ -315,11 +283,7 @@ export function ConfigurationWizard({
           )}
           {step === 2 && (
             <div>
-              <p>
-                评分：{labels.map((l, i) => `${i + 1} ${l}`).join(" / ")}
-                。新版潜力和风险题必答，不提供“不了解”。反向题按
-                7−原始分计算。潜力先按题目权重求维度均分，再对五维度等权平均；风险按题目权重求均分。
-              </p>
+              <div className="wizard-score-box"><h3>评分规则</h3><p>评分：{labels.map((l, i) => `${i + 1} ${l}`).join(" / ")}。</p><p>当前潜力维度数量：{draft.dimensions?.length ?? 0}　当前潜力题总数量：{draft.potential.length}　当前离职风险题目总数量：{draft.risk.length}</p><div className="row"><label>潜力中/高分界<input type="number" step="0.1" value={draft.potentialThresholds[1]} onChange={e=>patch({potentialThresholds:[draft.potentialThresholds[0],Number(e.target.value)]})}/></label><label>风险中/高分界<input type="number" step="0.1" value={draft.riskThresholds[1]} onChange={e=>patch({riskThresholds:[draft.riskThresholds[0],Number(e.target.value)]})}/></label></div></div>
               <h3>潜力题库</h3>
               {draft.modelVersion === 2
                 ? draft.dimensions?.map((d) => (
@@ -339,25 +303,12 @@ export function ConfigurationWizard({
                           }
                         />
                       </label>
-                      <label>
-                        对应释义
-                        <textarea
-                          value={d.definition}
-                          onChange={(e) =>
-                            patch({
-                              dimensions: draft.dimensions!.map((x) =>
-                                x.id === d.id
-                                  ? { ...x, definition: e.target.value }
-                                  : x,
-                              ),
-                            })
-                          }
-                        />
-                      </label>
+                      <button className="icon-delete" type="button" disabled={draft.dimensions!.length<=1} onClick={()=>patch({dimensions:draft.dimensions!.filter(x=>x.id!==d.id),potential:draft.potential.filter(q=>q.dimension!==d.id)})}>删除维度</button>
                       {questions("potential", d.id)}
                     </section>
                   ))
                 : questions("potential")}
+              {draft.modelVersion===2 && <button type="button" onClick={()=>{const id=crypto.randomUUID();patch({dimensions:[...(draft.dimensions??[]),{id,name:"新维度"}],potential:[...draft.potential,{id:crypto.randomUUID(),text:"",dimension:id}]});}}>添加维度</button>}
               <h3>离职风险（参考）题库</h3>
               <p>分数越高，需关注的风险信号越多；结果不代表一定离职。</p>
               {questions("risk")}
@@ -456,9 +407,7 @@ export function ConfigurationWizard({
               完成配置
             </button>
           )}
-          {modal && (
-            <button onClick={() => setDismissed(true)}>稍后配置</button>
-          )}
+          {modal && <button type="button" onClick={() => save(false)}>稍后配置</button>}
         </footer>
       </fieldset>
     </div>

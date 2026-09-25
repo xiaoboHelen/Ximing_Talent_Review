@@ -9,7 +9,7 @@ export function validateConfiguration(p: Project) {
       !p.risk.length ||
       new Set(qs.map((q) => q.id)).size !== qs.length ||
       qs.some(
-        (q) => !q.text.trim() || !Number.isFinite(q.weight) || q.weight <= 0,
+        (q) => !q.text.trim() || !Number.isFinite(q.weight ?? 1) || (q.weight ?? 1) <= 0,
       )
     )
       throw Error("题库不能为空，题目编号须唯一且权重须为正数");
@@ -17,6 +17,13 @@ export function validateConfiguration(p: Project) {
       if (!(t[0] >= 1 && t[0] < t[1] && t[1] <= 6)) throw Error("评分分界无效");
     return;
   }
+  const fixed = new Set(["id", "name", "password", "department", "position", "evaluatorId", "evaluatorName", "performance", "performancePrevious", "performanceEarlier", "employeeCount"]);
+  for (const k of [p.organizationColumn, p.evaluatorLevelColumn, p.employeeLevelColumn]) {
+    if (k && fixed.has(k)) throw Error(`动态列名“${k}”与固定字段冲突`);
+  }
+  if (p.organizationColumn && p.evaluatorLevelColumn && p.organizationColumn === p.evaluatorLevelColumn) throw Error("组织归属列名与职级列名不能相同");
+  const levels = (p.levels ?? []).map(x => x.trim()).filter(Boolean);
+  if (new Set(levels).size !== levels.length) throw Error("可选职级不能重复或为空");
   const r = p.performanceRules;
   if (
     !r ||
@@ -38,24 +45,22 @@ export function validateConfiguration(p: Project) {
   )
     throw Error("高绩效分界必须大于中绩效分界");
   if (
-    p.dimensions?.length !== 5 ||
+    !p.dimensions?.length ||
     p.dimensions.some(
       (d) =>
         !d.name.trim() ||
-        !d.definition.trim() ||
         !p.potential.some((q) => q.dimension === d.id),
     )
   )
-    throw Error("五个潜力维度必须填写名称、释义且各至少有一道题");
+    throw Error("潜力维度（至少一个；旧版五个维度）必须填写名称且各至少有一道题");
+  if (new Set(p.dimensions.map(d=>d.name.trim())).size !== p.dimensions.length) throw Error("潜力维度名称不能重复");
   const ids = new Set<string>();
   for (const q of [...p.potential, ...p.risk]) {
     if (
       !q.id ||
       ids.has(q.id) ||
       !q.text.trim() ||
-      !Number.isFinite(q.weight) ||
-      q.weight <= 0 ||
-      typeof q.reverse !== "boolean"
+      (p.modelVersion !== 2 && (!Number.isFinite(q.weight ?? 0) || (q.weight ?? 0) <= 0 || typeof q.reverse !== "boolean"))
     )
       throw Error("题目不能为空、编号须唯一、权重须大于零");
     ids.add(q.id);

@@ -670,6 +670,10 @@ progress {
   border-top: 1px solid #e0e8ee;
   padding: 10px 0;
 }
+.wizard-question { position: relative; padding-right: 48px; }
+.wizard-question textarea { min-height: 42px; max-height: 70px; resize: vertical; }
+.icon-delete { background: #b4233c; color: #fff; border: 0; border-radius: 4px; min-width: 30px; min-height: 30px; font-weight: 700; }
+.wizard-score-box { border: 1px solid #d4dee3; border-radius: 12px; padding: 16px; background: #f6fafb; }
 .wizard-footer {
   margin-top: 24px;
   position: sticky;

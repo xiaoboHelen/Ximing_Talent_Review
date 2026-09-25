@@ -110,6 +110,7 @@ export async function loadProject(id: string, password: string) {
 }
 export async function openProject(id: string, password: string) {
   const p = await loadProject(id, password);
+  if (p.firstWizardShown === undefined) p.firstWizardShown = true;
   await saveProject(id, p, password, true);
   return p;
 }
@@ -123,6 +124,7 @@ export async function deleteProject(id: string, password: string) {
 export async function migrateLegacy(password: string) {
   const p = await load<Project>("owner", password);
   validateProject(p);
+  p.firstWizardShown = true;
   audit(p, "旧项目迁移", "迁移到本地项目列表");
   return addProject(p, password, true);
 }

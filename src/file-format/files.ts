@@ -37,23 +37,36 @@ export function csv(name: string, rows: Record<string, unknown>[]) {
   );
   download(name, "\ufeff" + Papa.unparse(safe), "text/csv;charset=utf-8");
 }
-export const templates = {
-  evaluators: [{ id: "R001", name: "示例评估人", department: "示例部门" }],
+export function templatesFor(p: Project) {
+  const org = p.organizationColumn || "部门";
+  const evLevel = p.evaluatorLevelColumn || "职级";
+  const empLevel = p.employeeLevelColumn || "职级";
+  return {
+  evaluators: [{ id: "R001", name: "示例评估人", password: "example-password", [org]: "示例部门", [evLevel]: "", 评估人员数量: 1 }],
   employees: [
     {
       id: "E001",
       name: "示例员工",
-      department: "示例部门",
       position: "示例岗位",
       evaluatorId: "R001",
+      evaluatorName: "示例评估人",
+      [org]: "示例部门",
+      [empLevel]: "",
       performance: "A",
       performancePrevious: "B",
       performanceEarlier: "B",
     },
   ],
   positions: [{ id: "K001", name: "示例关键岗位", department: "示例部门" }],
+  };
+}
+export const templates = {
+  evaluators: [{ id: "R001", name: "示例评估人", department: "示例部门" }],
+  employees: [{ id: "E001", name: "示例员工", department: "示例部门", position: "示例岗位", evaluatorId: "R001", performance: "A", performancePrevious: "B", performanceEarlier: "B" }],
+  positions: [{ id: "K001", name: "示例关键岗位", department: "示例部门" }],
 };
 export type ImportKind = keyof typeof templates;
+let importedEvaluatorCounts: Record<string, number> = {};
 export async function parseCsv(
   file: File,
   kind: ImportKind,
@@ -69,11 +82,14 @@ export async function parseCsv(
   const errors = result.errors.map(
     (e) => `第 ${(e.row ?? 0) + 2} 行：${e.message}`,
   );
+  const configured = templatesFor(p)[kind];
   const optional =
     kind === "employees" ? ["performancePrevious", "performanceEarlier"] : [];
-  const required = Object.keys(templates[kind][0]).filter(
+  const configuredRequired = Object.keys(configured[0]).filter(
     (k) => !optional.includes(k),
   );
+  const legacyHeaders = kind === "employees" && !result.meta.fields?.includes("evaluatorName") && !result.meta.fields?.includes(p.organizationColumn || "部门");
+  const required = legacyHeaders ? Object.keys(templates[kind][0]).filter(k => !optional.includes(k)) : configuredRequired;
   for (const k of required)
     if (!result.meta.fields?.includes(k)) errors.push(`缺少列 ${k}`);
   const ids = new Set<string>();
@@ -97,16 +113,28 @@ export async function parseCsv(
             : Object.hasOwn(p.performanceMap, r[key]))
         )
           errors.push(`第 ${i + 2} 行：${key} 绩效等级未映射`);
+      if (p.levels?.length && r[p.employeeLevelColumn || "职级"] && !p.levels.includes(r[p.employeeLevelColumn || "职级"])) errors.push(`第 ${i+2} 行：职级不在项目可选列表中`);
+      if (r.evaluatorName && p.evaluators.find(e=>e.id===r.evaluatorId)?.name !== r.evaluatorName) errors.push(`第 ${i+2} 行：评估人姓名与编号不匹配`);
+    }
+    if (kind === "evaluators") {
+      if (p.levels?.length && r[p.evaluatorLevelColumn || "职级"] && !p.levels.includes(r[p.evaluatorLevelColumn || "职级"])) errors.push(`第 ${i+2} 行：职级不在项目可选列表中`);
+      if (r["评估人员数量"] === undefined || !/^\\d+$/.test(r["评估人员数量"])) errors.push(`第 ${i+2} 行：评估人员数量必须是非负整数`);
     }
   });
   if (!result.data.length) errors.push("文件没有数据");
   if (result.data.length > 1000) errors.push("首版每类最多 1000 条");
   if (errors.length) throw Error(errors.join("\n"));
-  return result.data.map((r) =>
+  const mapped = result.data.map((r) =>
     Object.fromEntries(
       [...required, ...optional.filter((k) => r[k])].map((k) => [k, r[k]]),
     ),
   );
+  if (kind === "evaluators") importedEvaluatorCounts = Object.fromEntries(mapped.map(r => [r.id, Number(r["评估人员数量"])]));
+  if (kind === "employees") {
+    const actual = mapped.reduce<Record<string,number>>((a,r)=>(a[r.evaluatorId]=(a[r.evaluatorId]??0)+1,a),{});
+    for (const [id, expected] of Object.entries(importedEvaluatorCounts)) if (actual[id] !== expected) throw Error(`评估人 ${id}：评估人员数量期望 ${expected}，实际 ${actual[id] ?? 0}`);
+  }
+  return mapped;
 }
 export async function buildBundle(p: Project): Promise<Bundle> {
   if (p.modelVersion === 2) {

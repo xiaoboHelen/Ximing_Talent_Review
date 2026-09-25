@@ -32,6 +32,7 @@ import {
   exportBundle,
   parseCsv,
   templates,
+  templatesFor,
 } from "./file-format/files";
 import { report } from "./reports/report";
 import { ConfigurationWizard } from "./features/ConfigurationWizard";
@@ -75,6 +76,13 @@ export default function App() {
       .then(setExists)
       .catch(() => setMessage("本地存储不可用"));
   }, []);
+  useEffect(() => {
+    if (p && localProjectId && p.firstWizardShown === false) {
+      const shown = { ...p, firstWizardShown: true };
+      setP(shown);
+      void vault.saveProject(localProjectId, shown, password, true);
+    }
+  }, [p, localProjectId, password]);
   async function run(fn: () => Promise<void>) {
     if (busy) return;
     setBusy(true);
@@ -151,9 +159,9 @@ export default function App() {
       <ProjectManager
         onBack={() => setMode("landing")}
         onOpen={(project, pass, id, created) => {
-          setP(project);
           setPassword(pass);
           setLocalProjectId(id);
+          setP(project);
           setPage(
             created ||
               (project.modelVersion === 2 && !project.configurationComplete)
@@ -1063,7 +1071,7 @@ export default function App() {
                 Object.assign(n, draft);
                 await persist(
                   n,
-                  draft.configurationComplete ? "完成配置" : "保存配置草稿",
+                  draft.configurationComplete ? "完成配置" : "保存配置",
                   "保存可视化配置向导",
                 );
               }}
@@ -1081,7 +1089,7 @@ export default function App() {
                     <div className="panel" key={kind}>
                       <h3>{["评估人员", "被评估人员", "关键岗位"][i]}</h3>
                       <button
-                        onClick={() => csv(`${kind}-模板.csv`, templates[kind])}
+                        onClick={() => csv(`${kind}-模板.csv`, templatesFor(project)[kind])}
                       >
                         下载模板
                       </button>
@@ -1299,13 +1307,13 @@ export default function App() {
           )}
           {["评估人员", "被评估人员", "关键岗位管理"].includes(page) && (
             <>
-              <p>请在“数据导入与导出”维护主数据。</p>
+              <h2>{page === "评估人员" ? `评估人员（${project.evaluatorRole || "直接上级"}）` : page === "被评估人员" ? `被评估人员（${project.employeeRole || "下属"}）` : page}</h2><p>请在“数据导入与导出”维护主数据。</p>
               <table>
                 <thead>
                   <tr>
                     <th>编号</th>
                     <th>姓名 / 岗位</th>
-                    <th>部门 / 绩效</th>
+                    <th>{project.organizationColumn || "部门"} / 职级 / 绩效</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1314,7 +1322,7 @@ export default function App() {
                         <tr key={e.id}>
                           <td>{e.id}</td>
                           <td>{e.name}</td>
-                          <td>{e.department}</td>
+                          <td>{e.organizationValue || e.department || "未填写"} / {e.level || "未填写"} / {e.employeeCount ?? "未填写"}</td>
                         </tr>
                       ))
                     : page === "被评估人员"
@@ -1322,7 +1330,7 @@ export default function App() {
                           <tr key={e.id}>
                             <td>{e.id}</td>
                             <td>{displayName(e)}</td>
-                            <td>{e.performance}</td>
+                            <td>{e.organizationValue || e.department || "未填写"} / {e.level || "未填写"} / {e.performance}</td>
                           </tr>
                         ))
                       : project.positions.map((e) => (

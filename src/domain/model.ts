@@ -4,8 +4,8 @@ export type Readiness = "Ready Now" | "1–3 Yrs" | "3+ Yrs";
 export type Question = {
   id: string;
   text: string;
-  reverse: boolean;
-  weight: number;
+  reverse?: boolean;
+  weight?: number;
   dimension?: string;
 };
 export type PerformanceRule = {
@@ -24,6 +24,9 @@ export type Evaluator = {
   name: string;
   department: string;
   password: string;
+  level?: string;
+  organizationValue?: string;
+  employeeCount?: number;
 };
 export type Employee = {
   id: string;
@@ -34,6 +37,9 @@ export type Employee = {
   performance: string;
   performancePrevious?: string;
   performanceEarlier?: string;
+  level?: string;
+  organizationValue?: string;
+  evaluatorName?: string;
 };
 export type Position = { id: string; name: string; department: string };
 export type Recommendation = { positionId: string; readiness: Readiness };
@@ -76,10 +82,17 @@ export type Log = { id: string; at: string; action: string; detail: string };
 export type Project = {
   modelVersion?: 2;
   configurationComplete?: boolean;
+  firstWizardShown?: boolean;
   departmentScope?: string;
+  organizationColumn?: string;
+  evaluatorRole?: string;
+  employeeRole?: string;
+  evaluatorLevelColumn?: string;
+  employeeLevelColumn?: string;
+  levels?: string[];
   evaluatorLevel?: string;
   employeeLevel?: string;
-  dimensions?: { id: string; name: string; definition: string }[];
+  dimensions?: { id: string; name: string; definition?: string }[];
   mobilityQuestions?: { id: string; text: string; requireCondition: boolean }[];
   id: string;
   name: string;
@@ -168,8 +181,8 @@ export function score(
         for (const q of questions.filter((x) => x.dimension === d)) {
           const n = answers[q.id];
           if (typeof n === "number" && n >= 1 && n <= 6) {
-            s += (q.reverse ? 7 - n : n) * q.weight;
-            w += q.weight;
+            s += (q.reverse ? 7 - n : n) * (q.weight ?? 1);
+            w += q.weight ?? 1;
           }
         }
         return w ? s / w : null;
@@ -184,8 +197,8 @@ export function score(
   for (const q of questions) {
     const n = answers[q.id];
     if (typeof n === "number" && n >= 1 && n <= 6) {
-      sum += (q.reverse ? 7 - n : n) * q.weight;
-      weight += q.weight;
+      sum += (q.reverse ? 7 - n : n) * (q.weight ?? 1);
+      weight += q.weight ?? 1;
     }
   }
   if (!weight) return "未知";
@@ -234,7 +247,7 @@ export function baseline(
           Number(a.answers[q.id]) > 6,
       )
         ? "未知"
-        : score(p.potential, a.answers, p.potentialThresholds),
+        : score(p.modelVersion === 2 ? p.potential.map(q => ({...q, weight: 1, reverse: false})) : p.potential, a.answers, p.potentialThresholds),
     risk:
       p.modelVersion === 2 &&
       p.risk.some(
@@ -244,7 +257,7 @@ export function baseline(
           Number(a.answers[q.id]) > 6,
       )
         ? "未知"
-        : score(p.risk, a.answers, p.riskThresholds),
+        : score(p.modelVersion === 2 ? p.risk.map(q => ({...q, weight: 1, reverse: false})) : p.risk, a.answers, p.riskThresholds),
     assessment: structuredClone(a),
     dirty: false,
   };
@@ -285,6 +298,13 @@ export function newProject(keys: Project["keys"]): Project {
     organization: "",
     period: new Date().getFullYear().toString(),
     bundleId: "",
+    firstWizardShown: false,
+    organizationColumn: "部门",
+    evaluatorRole: "直接上级",
+    employeeRole: "下属",
+    evaluatorLevelColumn: "职级",
+    employeeLevelColumn: "职级",
+    levels: [],
     performanceRules: {
       gradeMap: [
         { grade: "A", score: 5, label: "高" },

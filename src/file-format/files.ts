@@ -1,3 +1,4 @@
+import { columns, validateRow, type MasterKind } from "../domain/master-data";
 import Papa from "papaparse";
 import type { Project, EvaluatorData, Submission } from "../domain/model";
 import { complete, validateAssessment } from "../domain/model";
@@ -37,106 +38,134 @@ export function csv(name: string, rows: Record<string, unknown>[]) {
   );
   download(name, "\ufeff" + Papa.unparse(safe), "text/csv;charset=utf-8");
 }
-export function templatesFor(p: Project) {
-  const org = p.organizationColumn || "部门";
-  const evLevel = p.levelColumn || "职级";
-  const empLevel = p.levelColumn || "职级";
-  return {
-  evaluators: [{ id: "R001", name: "示例评估人", password: "example-password", [org]: "示例部门", [evLevel]: "", 评估人员数量: 1 }],
-  employees: [
-    {
-      id: "E001",
-      name: "示例员工",
+export type ImportKind = MasterKind;
+export const templates = { evaluators: [], employees: [], positions: [] };
+export function templatesFor(
+  p: Project,
+): Record<ImportKind, Record<string, unknown>[]> {
+  const make = (k: ImportKind) => {
+    const sample: Record<string, string> = {
+      id: k === "employees" ? "E001" : k === "evaluators" ? "R001" : "K001",
+      name: k === "evaluators" ? "示例评估人" : "示例名称",
       position: "示例岗位",
+      department: "示例部门",
+      现任负责人: "示例负责人",
       evaluatorId: "R001",
       evaluatorName: "示例评估人",
-      [org]: "示例部门",
-      [empLevel]: "",
-      performance: "A",
-      performancePrevious: "B",
-      performanceEarlier: "B",
-    },
-  ],
-  positions: [{ id: "K001", name: "示例关键岗位", department: "示例部门" }],
+      performance:
+        p.performanceRules?.gradeMap[0]?.grade ??
+        Object.keys(p.performanceMap)[0] ??
+        "A",
+      performancePrevious: "",
+      performanceEarlier: "",
+    };
+    return [
+      Object.fromEntries(
+        columns(p, k).map((key) => [
+          key,
+          sample[key] ?? (key === p.levelColumn ? (p.levels?.[0] ?? "") : ""),
+        ]),
+      ),
+    ];
+  };
+  return {
+    evaluators: make("evaluators"),
+    employees: make("employees"),
+    positions: make("positions"),
   };
 }
-export const templates = {
-  evaluators: [{ id: "R001", name: "示例评估人", department: "示例部门" }],
-  employees: [{ id: "E001", name: "示例员工", department: "示例部门", position: "示例岗位", evaluatorId: "R001", performance: "A", performancePrevious: "B", performanceEarlier: "B" }],
-  positions: [{ id: "K001", name: "示例关键岗位", department: "示例部门" }],
-};
-export type ImportKind = keyof typeof templates;
-let importedEvaluatorCounts: Record<string, number> = {};
 export async function parseCsv(
   file: File,
   kind: ImportKind,
   p: Project,
 ): Promise<Record<string, string>[]> {
   if (file.size > 5_000_000) throw Error("CSV 不得超过 5 MB");
-  const result = Papa.parse<Record<string, string>>(await file.text(), {
+  const text = await file.text();
+  columns(p, kind);
+  const result = Papa.parse<Record<string, string>>(text, {
     header: true,
     skipEmptyLines: "greedy",
     transformHeader: (h) => h.replace(/^\ufeff/, "").trim(),
     transform: (v) => v.trim(),
   });
   const errors = result.errors.map(
-    (e) => `第 ${(e.row ?? 0) + 2} 行：${e.message}`,
-  );
-  const configured = templatesFor(p)[kind];
-  const optional =
-    kind === "employees" ? ["performancePrevious", "performanceEarlier"] : [];
-  const configuredRequired = Object.keys(configured[0]).filter(
-    (k) => !optional.includes(k),
-  );
-  const legacyHeaders = kind === "employees" && !result.meta.fields?.includes("evaluatorName") && !result.meta.fields?.includes(p.organizationColumn || "部门");
-  const required = legacyHeaders ? Object.keys(templates[kind][0]).filter(k => !optional.includes(k)) : configuredRequired;
-  for (const k of required)
-    if (!result.meta.fields?.includes(k)) errors.push(`缺少列 ${k}`);
-  const ids = new Set<string>();
-  result.data.forEach((r, i) => {
-    for (const k of required)
-      if (!r[k]) errors.push(`第 ${i + 2} 行：${k} 必填`);
-    if (ids.has(r.id)) errors.push(`第 ${i + 2} 行：编号重复`);
-    ids.add(r.id);
-    if (["__proto__", "constructor", "prototype"].includes(r.id))
-      errors.push(`第 ${i + 2} 行：编号不可用`);
-    if (kind === "employees") {
-      if (!p.evaluators.some((e) => e.id === r.evaluatorId))
-        errors.push(`第 ${i + 2} 行：评估人不存在`);
-      if (!Object.hasOwn(p.performanceMap, r.performance))
-        errors.push(`第 ${i + 2} 行：绩效等级未映射`);
-      for (const key of optional)
-        if (
-          r[key] &&
-          !(p.modelVersion === 2
-            ? p.performanceRules?.gradeMap.some((g) => g.grade === r[key])
-            : Object.hasOwn(p.performanceMap, r[key]))
-        )
-          errors.push(`第 ${i + 2} 行：${key} 绩效等级未映射`);
-      if (p.levels?.length && r[p.levelColumn || "职级"] && !p.levels.includes(r[p.levelColumn || "职级"])) errors.push(`第 ${i+2} 行：职级不在项目可选列表中`);
-      if (r.evaluatorName && p.evaluators.find(e=>e.id===r.evaluatorId)?.name !== r.evaluatorName) errors.push(`第 ${i+2} 行：评估人姓名与编号不匹配`);
-    }
-    if (kind === "evaluators") {
-      if (p.levels?.length && r[p.levelColumn || "职级"] && !p.levels.includes(r[p.levelColumn || "职级"])) errors.push(`第 ${i+2} 行：职级不在项目可选列表中`);
-      if (r["评估人员数量"] === undefined || !/^\\d+$/.test(r["评估人员数量"])) errors.push(`第 ${i+2} 行：评估人员数量必须是非负整数`);
-    }
-  });
-  if (!result.data.length) errors.push("文件没有数据");
-  if (result.data.length > 1000) errors.push("首版每类最多 1000 条");
-  if (errors.length) throw Error(errors.join("\n"));
-  const mapped = result.data.map((r) =>
-    Object.fromEntries(
-      [...required, ...optional.filter((k) => r[k])].map((k) => [k, r[k]]),
+      (e) => `第 ${(e.row ?? 0) + 2} 行：${e.message}`,
     ),
-  );
-  if (kind === "evaluators") importedEvaluatorCounts = Object.fromEntries(mapped.map(r => [r.id, Number(r["评估人员数量"])]));
-  if (kind === "employees") {
-    const actual = mapped.reduce<Record<string,number>>((a,r)=>(a[r.evaluatorId]=(a[r.evaluatorId]??0)+1,a),{});
-    for (const [id, expected] of Object.entries(importedEvaluatorCounts)) if (actual[id] !== expected) throw Error(`评估人 ${id}：评估人员数量期望 ${expected}，实际 ${actual[id] ?? 0}`);
+    headers = result.meta.fields ?? [];
+  const rawHeaders =
+    Papa.parse<string[]>(text, { preview: 1 }).data[0]?.map((x) =>
+      x.replace(/^\ufeff/, "").trim(),
+    ) ?? [];
+  if (new Set(rawHeaders).size !== rawHeaders.length)
+    errors.push("CSV 表头重复");
+  const org = p.organizationColumn ?? "部门",
+    level = p.levelColumn ?? "职级";
+  // Only the original department-based templates are eligible for legacy aliases.
+  const legacy =
+    org === "部门" && headers.includes("department") && !headers.includes(org);
+  const required = [
+    "id",
+    "name",
+    ...(kind === "positions" ? ["department"] : ["position"]),
+    ...(kind === "employees" ? ["evaluatorId", "performance"] : []),
+  ];
+  if (legacy && kind === "evaluators")
+    required.splice(required.indexOf("position"), 1);
+  if (org && !legacy) required.push(org);
+  if (level && p.levels?.length) required.push(level);
+  if (!legacy) {
+    if (kind === "employees") required.push("evaluatorName");
+    if (kind === "positions") required.push("现任负责人");
   }
-  return mapped;
+  for (const key of required)
+    if (!headers.includes(key)) errors.push(`缺少列 ${key}`);
+  const ids = new Set<string>();
+  const rows = result.data.map((r, i) => {
+    const fields = [
+      "id",
+      "name",
+      ...(kind === "positions" ? ["department"] : ["position"]),
+      ...(kind === "employees"
+        ? [
+            "evaluatorId",
+            "evaluatorName",
+            "performance",
+            "performancePrevious",
+            "performanceEarlier",
+          ]
+        : []),
+    ];
+    const n: Record<string, string> = Object.fromEntries(
+      fields
+        .filter((key) => headers.includes(key))
+        .map((key) => [key, r[key] ?? ""]),
+    );
+    if (legacy && kind === "evaluators" && !n.position)
+      n.position =
+        p.evaluators.find((e) => e.id === n.id)?.position ?? "未填写";
+    n.organizationValue = org ? (r[legacy ? "department" : org] ?? "") : "";
+    if (level && headers.includes(level)) n.level = r[level] ?? "";
+    if (kind === "positions" && headers.includes("现任负责人"))
+      n.incumbent = r["现任负责人"] ?? "";
+    if (ids.has(n.id)) errors.push(`第 ${i + 2} 行：编号重复`);
+    ids.add(n.id);
+    try {
+      validateRow(p, kind, n);
+    } catch (e) {
+      errors.push(`第 ${i + 2} 行：${(e as Error).message}`);
+    }
+    return n;
+  });
+  if (!rows.length) errors.push("文件没有数据");
+  if (rows.length > 1000) errors.push("每类最多 1000 条");
+  if (errors.length) throw Error(errors.join("\n"));
+  return rows;
 }
 export async function buildBundle(p: Project): Promise<Bundle> {
+  if (
+    p.employees.some((e) => !p.evaluators.some((v) => v.id === e.evaluatorId))
+  )
+    throw Error("存在待分配评估人的人员，请先重新分配");
   if (p.modelVersion === 2) {
     if (!p.configurationComplete) throw Error("请先完成配置向导");
     validateConfiguration(p);

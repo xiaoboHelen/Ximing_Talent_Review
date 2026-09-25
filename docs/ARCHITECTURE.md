@@ -516,3 +516,10 @@ type AppError = {
 - `ConfigurationWizard` 仅依据 `Project.firstWizardShown` 决定首次弹层；保存、稍后配置和完成配置会将状态写回项目。
 - 人员 CSV 动态职级列统一由 `Project.levelColumn` 提供。
 - 配置向导将分数线集中渲染在评分规则区，维度、题目和意愿题使用同一行删除控件。
+
+## 基础信息管理结构修订（2026-09-25）
+
+- domain/master-data 集中处理实体校验、按编号合并、关联删除、模板列定义和绩效结果；无跨项目可变缓存。
+- features/MasterData 为三个管理页和导入导出页共用组件，负责搜索、表单、转交及二次确认、CSV 预览。所有写入通过 App 的 persist 完成加密保存和一次操作日志。
+- file-format/files 负责 CSV 解析与动态字段规范化，复用领域校验；编号为唯一身份，评估人姓名按关联读取。
+- 本次覆盖旧文档中“整表替换”“导入人数目标校验”的规则；最终以 PRD 本次修订为准。

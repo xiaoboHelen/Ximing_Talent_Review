@@ -1,4 +1,5 @@
-﻿import { useEffect, useState } from "react";
+import { MasterData } from "./features/MasterData";
+import { useEffect, useState } from "react";
 import {
   audit,
   baseline,
@@ -30,9 +31,6 @@ import {
   download,
   embedded,
   exportBundle,
-  parseCsv,
-  templates,
-  templatesFor,
 } from "./file-format/files";
 import { report } from "./reports/report";
 import { ConfigurationWizard } from "./features/ConfigurationWizard";
@@ -1075,47 +1073,17 @@ export default function App() {
               <div className="panel">
                 <h2>CSV 模板与导入</h2>
                 <p>
-                  先导入评估人员，再导入被评估人员及关键岗位。分发后冻结主数据。
+                  先导入评估人员，再导入被评估人员及关键岗位。按编号合并，确认预览后保存；分发后冻结主数据。
                 </p>
                 {(["evaluators", "employees", "positions"] as const).map(
-                  (kind, i) => (
-                    <div className="panel" key={kind}>
-                      <h3>{["评估人员", "被评估人员", "关键岗位"][i]}</h3>
-                      <button
-                        onClick={() => csv(`${kind}-模板.csv`, templatesFor(project)[kind])}
-                      >
-                        下载模板
-                      </button>
-                      <input
-                        aria-label={`导入${kind}`}
-                        type="file"
-                        accept=".csv"
-                        disabled={busy || !!project.bundleId}
-                        onChange={(e) => {
-                          const f = e.target.files?.[0];
-                          if (f)
-                            run(async () => {
-                              const rows = await parseCsv(f, kind, project),
-                                n = structuredClone(project);
-                              if (kind === "evaluators") {
-                                if (n.employees.length)
-                                  throw Error("已有员工时不能整表替换评估人");
-                                n.evaluators = rows.map((r) => ({
-                                  ...r,
-                                  password: randomSecret(),
-                                })) as Project["evaluators"];
-                              } else if (kind === "employees")
-                                n.employees = rows as Project["employees"];
-                              else n.positions = rows as Project["positions"];
-                              await persist(
-                                n,
-                                "CSV 导入",
-                                `${kind}: ${rows.length} 条`,
-                              );
-                            });
-                        }}
-                      />
-                    </div>
+                  (kind) => (
+                    <MasterData
+                      key={kind}
+                      project={project}
+                      kind={kind}
+                      compact
+                      onSave={persist}
+                    />
                   ),
                 )}
               </div>
@@ -1299,43 +1267,18 @@ export default function App() {
             </>
           )}
           {["评估人员", "被评估人员", "关键岗位管理"].includes(page) && (
-            <>
-              <h2>{page === "评估人员" ? `评估人员（${project.evaluatorRole || "直接上级"}）` : page === "被评估人员" ? `被评估人员（${project.employeeRole || "下属"}）` : page}</h2><p>请在“数据导入与导出”维护主数据。</p>
-              <table>
-                <thead>
-                  <tr>
-                    <th>编号</th>
-                    <th>姓名 / 岗位</th>
-                    <th>{project.organizationColumn || "部门"} / 职级 / 绩效</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {page === "评估人员"
-                    ? project.evaluators.map((e) => (
-                        <tr key={e.id}>
-                          <td>{e.id}</td>
-                          <td>{e.name}</td>
-                          <td>{e.organizationValue || e.department || "未填写"} / {e.level || "未填写"} / {e.employeeCount ?? "未填写"}</td>
-                        </tr>
-                      ))
-                    : page === "被评估人员"
-                      ? project.employees.map((e) => (
-                          <tr key={e.id}>
-                            <td>{e.id}</td>
-                            <td>{displayName(e)}</td>
-                            <td>{e.organizationValue || e.department || "未填写"} / {e.level || "未填写"} / {e.performance}</td>
-                          </tr>
-                        ))
-                      : project.positions.map((e) => (
-                          <tr key={e.id}>
-                            <td>{e.id}</td>
-                            <td>{e.name}</td>
-                            <td>{e.department}</td>
-                          </tr>
-                        ))}
-                </tbody>
-              </table>
-            </>
+            <MasterData
+              key={localProjectId + page}
+              project={project}
+              kind={
+                page === "评估人员"
+                  ? "evaluators"
+                  : page === "被评估人员"
+                    ? "employees"
+                    : "positions"
+              }
+              onSave={persist}
+            />
           )}
           {["项目概览", "人才评估", "人才仪表盘"].includes(page) && (
             <>

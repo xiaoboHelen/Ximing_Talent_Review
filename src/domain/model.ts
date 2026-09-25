@@ -1,3 +1,4 @@
+import { performanceResult } from "./master-data";
 import { defaultQuestions } from "./default-questions";
 export type Level = "低" | "中" | "高" | "未知";
 export type Readiness = "Ready Now" | "1–3 Yrs" | "3+ Yrs";
@@ -20,6 +21,8 @@ export type PerformanceRules = {
   mediumBoundary: number;
 };
 export type Evaluator = {
+  position?: string;
+  source?: "import" | "manual";
   id: string;
   name: string;
   department: string;
@@ -29,6 +32,7 @@ export type Evaluator = {
   employeeCount?: number;
 };
 export type Employee = {
+  source?: "import" | "manual";
   id: string;
   name: string;
   department: string;
@@ -41,7 +45,15 @@ export type Employee = {
   organizationValue?: string;
   evaluatorName?: string;
 };
-export type Position = { id: string; name: string; department: string };
+export type Position = {
+  id: string;
+  name: string;
+  department: string;
+  incumbent?: string;
+  organizationValue?: string;
+  level?: string;
+  source?: "import" | "manual";
+};
 export type Recommendation = { positionId: string; readiness: Readiness };
 export type Assessment = {
   answers: Record<string, number | null>;
@@ -244,7 +256,13 @@ export function baseline(
           Number(a.answers[q.id]) > 6,
       )
         ? "未知"
-        : score(p.modelVersion === 2 ? p.potential.map(q => ({...q, weight: 1, reverse: false})) : p.potential, a.answers, p.potentialThresholds),
+        : score(
+            p.modelVersion === 2
+              ? p.potential.map((q) => ({ ...q, weight: 1, reverse: false }))
+              : p.potential,
+            a.answers,
+            p.potentialThresholds,
+          ),
     risk:
       p.modelVersion === 2 &&
       p.risk.some(
@@ -254,31 +272,19 @@ export function baseline(
           Number(a.answers[q.id]) > 6,
       )
         ? "未知"
-        : score(p.modelVersion === 2 ? p.risk.map(q => ({...q, weight: 1, reverse: false})) : p.risk, a.answers, p.riskThresholds),
+        : score(
+            p.modelVersion === 2
+              ? p.risk.map((q) => ({ ...q, weight: 1, reverse: false }))
+              : p.risk,
+            a.answers,
+            p.riskThresholds,
+          ),
     assessment: structuredClone(a),
     dirty: false,
   };
 }
 export function performanceLevel(p: Project, e: Employee): Level {
-  if (p.modelVersion !== 2 || !p.performanceRules)
-    return p.performanceMap[e.performance] ?? "未知";
-  const r = p.performanceRules;
-  let total = 0,
-    weight = 0;
-  for (const [i, grade] of [
-    e.performance,
-    e.performancePrevious,
-    e.performanceEarlier,
-  ].entries()) {
-    if (!grade) continue;
-    const mapped = r.gradeMap.find((g) => g.grade === grade);
-    if (!mapped) return "未知";
-    total += mapped.score * r.yearWeights[i];
-    weight += r.yearWeights[i];
-  }
-  if (!weight) return "未知";
-  const mean = total / weight;
-  return mean >= r.highBoundary ? "高" : mean >= r.mediumBoundary ? "中" : "低";
+  return performanceResult(p, e).level;
 }
 export function audit(p: Project, action: string, detail: string) {
   p.logs.push({

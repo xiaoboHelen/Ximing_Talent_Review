@@ -39,8 +39,8 @@ export function csv(name: string, rows: Record<string, unknown>[]) {
 }
 export function templatesFor(p: Project) {
   const org = p.organizationColumn || "部门";
-  const evLevel = p.evaluatorLevelColumn || "职级";
-  const empLevel = p.employeeLevelColumn || "职级";
+  const evLevel = p.levelColumn || "职级";
+  const empLevel = p.levelColumn || "职级";
   return {
   evaluators: [{ id: "R001", name: "示例评估人", password: "example-password", [org]: "示例部门", [evLevel]: "", 评估人员数量: 1 }],
   employees: [
@@ -113,11 +113,11 @@ export async function parseCsv(
             : Object.hasOwn(p.performanceMap, r[key]))
         )
           errors.push(`第 ${i + 2} 行：${key} 绩效等级未映射`);
-      if (p.levels?.length && r[p.employeeLevelColumn || "职级"] && !p.levels.includes(r[p.employeeLevelColumn || "职级"])) errors.push(`第 ${i+2} 行：职级不在项目可选列表中`);
+      if (p.levels?.length && r[p.levelColumn || "职级"] && !p.levels.includes(r[p.levelColumn || "职级"])) errors.push(`第 ${i+2} 行：职级不在项目可选列表中`);
       if (r.evaluatorName && p.evaluators.find(e=>e.id===r.evaluatorId)?.name !== r.evaluatorName) errors.push(`第 ${i+2} 行：评估人姓名与编号不匹配`);
     }
     if (kind === "evaluators") {
-      if (p.levels?.length && r[p.evaluatorLevelColumn || "职级"] && !p.levels.includes(r[p.evaluatorLevelColumn || "职级"])) errors.push(`第 ${i+2} 行：职级不在项目可选列表中`);
+      if (p.levels?.length && r[p.levelColumn || "职级"] && !p.levels.includes(r[p.levelColumn || "职级"])) errors.push(`第 ${i+2} 行：职级不在项目可选列表中`);
       if (r["评估人员数量"] === undefined || !/^\\d+$/.test(r["评估人员数量"])) errors.push(`第 ${i+2} 行：评估人员数量必须是非负整数`);
     }
   });

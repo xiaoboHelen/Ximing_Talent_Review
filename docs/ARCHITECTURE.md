@@ -510,3 +510,9 @@ type AppError = {
 - 首次向导显示状态由 `Project.firstWizardShown` 控制并在首次进入时持久化。
 - `ConfigurationWizard` 使用维度框、紧凑题目输入和动态统计；新版评分不读取权重和反向字段。
 - CSV 层通过 `templatesFor` 生成动态列，并在两类人员导入之间校验数量关系。
+
+## 2026-09-25 修订
+
+- `ConfigurationWizard` 仅依据 `Project.firstWizardShown` 决定首次弹层；保存、稍后配置和完成配置会将状态写回项目。
+- 人员 CSV 动态职级列统一由 `Project.levelColumn` 提供。
+- 配置向导将分数线集中渲染在评分规则区，维度、题目和意愿题使用同一行删除控件。

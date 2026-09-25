@@ -18,10 +18,10 @@ export function validateConfiguration(p: Project) {
     return;
   }
   const fixed = new Set(["id", "name", "password", "department", "position", "evaluatorId", "evaluatorName", "performance", "performancePrevious", "performanceEarlier", "employeeCount"]);
-  for (const k of [p.organizationColumn, p.evaluatorLevelColumn, p.employeeLevelColumn]) {
+  for (const k of [p.organizationColumn, p.levelColumn]) {
     if (k && fixed.has(k)) throw Error(`动态列名“${k}”与固定字段冲突`);
   }
-  if (p.organizationColumn && p.evaluatorLevelColumn && p.organizationColumn === p.evaluatorLevelColumn) throw Error("组织归属列名与职级列名不能相同");
+  if (p.organizationColumn && p.levelColumn && p.organizationColumn === p.levelColumn) throw Error("组织归属列名与职级列名不能相同");
   const levels = (p.levels ?? []).map(x => x.trim()).filter(Boolean);
   if (new Set(levels).size !== levels.length) throw Error("可选职级不能重复或为空");
   const r = p.performanceRules;

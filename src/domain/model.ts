@@ -87,11 +87,8 @@ export type Project = {
   organizationColumn?: string;
   evaluatorRole?: string;
   employeeRole?: string;
-  evaluatorLevelColumn?: string;
-  employeeLevelColumn?: string;
+  levelColumn?: string;
   levels?: string[];
-  evaluatorLevel?: string;
-  employeeLevel?: string;
   dimensions?: { id: string; name: string; definition?: string }[];
   mobilityQuestions?: { id: string; text: string; requireCondition: boolean }[];
   id: string;
@@ -302,8 +299,7 @@ export function newProject(keys: Project["keys"]): Project {
     organizationColumn: "部门",
     evaluatorRole: "直接上级",
     employeeRole: "下属",
-    evaluatorLevelColumn: "职级",
-    employeeLevelColumn: "职级",
+    levelColumn: "职级",
     levels: [],
     performanceRules: {
       gradeMap: [
@@ -318,8 +314,6 @@ export function newProject(keys: Project["keys"]): Project {
     modelVersion: 2,
     configurationComplete: false,
     departmentScope: "",
-    evaluatorLevel: "",
-    employeeLevel: "",
     dimensions: structuredClone(defaultQuestions.dimensions),
     mobilityQuestions: structuredClone(defaultQuestions.mobility),
     potential: structuredClone(defaultQuestions.potential),

@@ -110,7 +110,6 @@ export async function loadProject(id: string, password: string) {
 }
 export async function openProject(id: string, password: string) {
   const p = await loadProject(id, password);
-  if (p.firstWizardShown === undefined) p.firstWizardShown = true;
   await saveProject(id, p, password, true);
   return p;
 }

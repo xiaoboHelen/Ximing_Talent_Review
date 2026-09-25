@@ -66,8 +66,8 @@ export function ConfigurationWizard({
         {draft[kind]
           .filter((q) => !dimension || q.dimension === dimension)
           .map((q, i) => (
-            <div className="wizard-question" key={q.id}>
-              <label>
+      <div className="wizard-question" key={q.id}>
+              <label className="question-editor">
                 题目 {i + 1}
                 <textarea
                   value={q.text}
@@ -125,13 +125,11 @@ export function ConfigurationWizard({
         {step === 0 && (
           <div className="form-grid">
             {(
-                [
+              [
                 ["name", "项目名称"],
                 ["organization", "组织/团队名称"],
                 ["period", "盘点周期"],
                 ["departmentScope", "部门归属"],
-                ["evaluatorLevel", "评估人层级"],
-                ["employeeLevel", "被评估人层级"],
               ] as const
             ).map(([k, l]) => (
               <label key={k}>
@@ -142,7 +140,7 @@ export function ConfigurationWizard({
                 />
               </label>
             ))}
-            {([['organizationColumn','组织/团队归属列名'],['evaluatorRole','评估人角色'],['employeeRole','被评估人角色'],['evaluatorLevelColumn','评估人职级列名'],['employeeLevelColumn','被评估人职级列名']] as const).map(([k,l])=><label key={k}>{l}<input value={(draft as any)[k]??''} onChange={e=>patch({[k]:e.target.value})}/></label>)}
+            {([['organizationColumn','组织/团队归属列名'],['evaluatorRole','评估人角色'],['employeeRole','被评估人角色'],['levelColumn','职级列名']] as const).map(([k,l])=><label key={k}>{l}<input value={(draft as any)[k]??''} onChange={e=>patch({[k]:e.target.value})}/></label>)}
             <div><strong>可选职级列表</strong>{(draft.levels??[]).map((v,i)=><div className="row" key={i}><input value={v} onChange={e=>patch({levels:(draft.levels??[]).map((x,j)=>i===j?e.target.value:x)})}/><button className="icon-delete" type="button" onClick={()=>patch({levels:(draft.levels??[]).filter((_,j)=>j!==i)})}>×</button></div>)}<button type="button" onClick={()=>patch({levels:[...(draft.levels??[]),'']})}>添加职级</button></div>
           </div>
         )}
@@ -283,12 +281,12 @@ export function ConfigurationWizard({
           )}
           {step === 2 && (
             <div>
-              <div className="wizard-score-box"><h3>评分规则</h3><p>评分：{labels.map((l, i) => `${i + 1} ${l}`).join(" / ")}。</p><p>当前潜力维度数量：{draft.dimensions?.length ?? 0}　当前潜力题总数量：{draft.potential.length}　当前离职风险题目总数量：{draft.risk.length}</p><div className="row"><label>潜力中/高分界<input type="number" step="0.1" value={draft.potentialThresholds[1]} onChange={e=>patch({potentialThresholds:[draft.potentialThresholds[0],Number(e.target.value)]})}/></label><label>风险中/高分界<input type="number" step="0.1" value={draft.riskThresholds[1]} onChange={e=>patch({riskThresholds:[draft.riskThresholds[0],Number(e.target.value)]})}/></label></div></div>
+              <div className="wizard-score-box"><h3>评分规则</h3><p>评分：{labels.map((l, i) => `${i + 1} ${l}`).join(" / ")}。</p><p>当前潜力维度数量：{draft.dimensions?.length ?? 0}　当前潜力题总数量：{draft.potential.length}　当前离职风险题目总数量：{draft.risk.length}</p><div className="row"><label>潜力中分数线（含）<input type="number" step="0.1" value={draft.potentialThresholds[0]} onChange={e=>patch({potentialThresholds:[Number(e.target.value),draft.potentialThresholds[1]]})}/></label><label>潜力高分数线（含）<input type="number" step="0.1" value={draft.potentialThresholds[1]} onChange={e=>patch({potentialThresholds:[draft.potentialThresholds[0],Number(e.target.value)]})}/></label><label>离职风险中分数线（含）<input type="number" step="0.1" value={draft.riskThresholds[0]} onChange={e=>patch({riskThresholds:[Number(e.target.value),draft.riskThresholds[1]]})}/></label><label>离职风险高分数线（含）<input type="number" step="0.1" value={draft.riskThresholds[1]} onChange={e=>patch({riskThresholds:[draft.riskThresholds[0],Number(e.target.value)]})}/></label></div></div>
               <h3>潜力题库</h3>
               {draft.modelVersion === 2
                 ? draft.dimensions?.map((d) => (
                     <section className="wizard-dimension" key={d.id}>
-                      <label>
+                      <div className="dimension-title-row"><label>
                         维度名称
                         <input
                           value={d.name}
@@ -302,8 +300,7 @@ export function ConfigurationWizard({
                             })
                           }
                         />
-                      </label>
-                      <button className="icon-delete" type="button" disabled={draft.dimensions!.length<=1} onClick={()=>patch({dimensions:draft.dimensions!.filter(x=>x.id!==d.id),potential:draft.potential.filter(q=>q.dimension!==d.id)})}>删除维度</button>
+                      </label><button className="icon-delete" type="button" disabled={draft.dimensions!.length<=1} onClick={()=>patch({dimensions:draft.dimensions!.filter(x=>x.id!==d.id),potential:draft.potential.filter(q=>q.dimension!==d.id)})}>删除维度</button></div>
                       {questions("potential", d.id)}
                     </section>
                   ))
@@ -312,39 +309,17 @@ export function ConfigurationWizard({
               <h3>离职风险（参考）题库</h3>
               <p>分数越高，需关注的风险信号越多；结果不代表一定离职。</p>
               {questions("risk")}
-              {(["potentialThresholds", "riskThresholds"] as const).map((k) => (
-                <div className="row" key={k}>
-                  {draft[k].map((v, i) => (
-                    <label key={i}>
-                      {k === "potentialThresholds" ? "潜力" : "风险"}
-                      {i ? "中/高" : "低/中"}分界（含）
-                      <input
-                        type="number"
-                        step="0.1"
-                        value={v}
-                        onChange={(e) =>
-                          patch({
-                            [k]: draft[k].map((x, j) =>
-                              i === j ? Number(e.target.value) : x,
-                            ) as [number, number],
-                          })
-                        }
-                      />
-                    </label>
-                  ))}
-                </div>
-              ))}
               {draft.modelVersion === 2 && (
                 <>
-                  <h3>跨团队意愿</h3>
+                  <h3>跨团队意愿题库</h3>
                   <p>
                     愿意 / 有条件 / 不愿意 /
                     不了解。选择有条件须填写条件；不了解单列统计，不计入潜力或风险。
                   </p>
-                  {draft.mobilityQuestions?.map((q) => (
+                  {draft.mobilityQuestions?.map((q, i) => (
                     <div className="row" key={q.id}>
                       <label>
-                        意愿题目
+                        题目{i + 1}
                         <input
                           value={q.text}
                           onChange={(e) =>
@@ -359,7 +334,7 @@ export function ConfigurationWizard({
                           }
                         />
                       </label>
-                      <button
+                      <button className="icon-delete" aria-label="删除意愿题" type="button"
                         onClick={() =>
                           patch({
                             mobilityQuestions: draft.mobilityQuestions!.filter(
@@ -368,7 +343,7 @@ export function ConfigurationWizard({
                           })
                         }
                       >
-                        删除意愿题
+                        ×
                       </button>
                     </div>
                   ))}
@@ -397,7 +372,7 @@ export function ConfigurationWizard({
           {step > 0 && (
             <button onClick={() => setStep(step - 1)}>上一步</button>
           )}
-          <button onClick={() => save(false)}>保存草稿</button>
+          <button onClick={() => save(false)}>保存</button>
           {step < 2 ? (
             <button className="primary" onClick={() => setStep(step + 1)}>
               下一步

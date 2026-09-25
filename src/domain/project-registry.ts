@@ -19,8 +19,7 @@ export function validateProject(value: unknown): asserts value is Project {
   if (project.organizationColumn === undefined) project.organizationColumn = "部门";
   if (project.evaluatorRole === undefined) project.evaluatorRole = "直接上级";
   if (project.employeeRole === undefined) project.employeeRole = "下属";
-  if (project.evaluatorLevelColumn === undefined) project.evaluatorLevelColumn = "职级";
-  if (project.employeeLevelColumn === undefined) project.employeeLevelColumn = "职级";
+  if (project.levelColumn === undefined) project.levelColumn = "职级";
   if (project.levels === undefined) project.levels = [];
   for (const k of ["id", "name", "organization", "period", "bundleId"])
     if (typeof p[k] !== "string") throw Error("项目基本信息无效");

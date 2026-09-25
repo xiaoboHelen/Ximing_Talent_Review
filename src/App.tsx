@@ -76,13 +76,6 @@ export default function App() {
       .then(setExists)
       .catch(() => setMessage("本地存储不可用"));
   }, []);
-  useEffect(() => {
-    if (p && localProjectId && p.firstWizardShown === false) {
-      const shown = { ...p, firstWizardShown: true };
-      setP(shown);
-      void vault.saveProject(localProjectId, shown, password, true);
-    }
-  }, [p, localProjectId, password]);
   async function run(fn: () => Promise<void>) {
     if (busy) return;
     setBusy(true);
@@ -346,7 +339,7 @@ export default function App() {
                         disabled={busy}
                         onClick={() => run(saveDraft)}
                       >
-                        保存草稿
+                        保存
                       </button>
                       <button
                         disabled={!complete(project, a)}

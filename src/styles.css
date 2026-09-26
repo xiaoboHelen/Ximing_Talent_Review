@@ -816,3 +816,228 @@ progress {
 .master-heading button {
   white-space: nowrap;
 }
+.evaluator-shell {
+  height: 100vh;
+  overflow: hidden;
+}
+.evaluator-shell .main {
+  display: flex;
+  flex-direction: column;
+}
+.evaluator-shell .topbar {
+  flex-shrink: 0;
+}
+.evaluator-content {
+  max-width: none;
+  flex: 1;
+  min-height: 0;
+  padding: 20px 24px;
+}
+.evaluation-page {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.evaluation-notice {
+  color: #607089;
+  font-size: 13px;
+  padding-bottom: 12px;
+  flex-shrink: 0;
+}
+.evaluation-grid {
+  display: grid;
+  grid-template-columns: minmax(250px, 1fr) minmax(0, 2fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-areas: "info questions" "actions questions";
+  gap: 16px;
+  flex: 1;
+  min-height: 0;
+}
+.employee-cards {
+  grid-area: info;
+  overflow-y: auto;
+  min-height: 0;
+}
+.evaluation-body {
+  grid-area: questions;
+  overflow-y: auto;
+  min-width: 0;
+}
+.evaluation-actions {
+  grid-area: actions;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.evaluation-grid .panel {
+  margin: 0 0 16px;
+  padding: 18px;
+}
+.evaluation-grid .evaluation-actions {
+  margin: 0;
+}
+.evaluation-body fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.employee-cards h2,
+.assessment-cards h2 {
+  font-size: 18px;
+  margin-top: 0;
+}
+.employee-cards dl > div {
+  display: grid;
+  grid-template-columns: 90px minmax(0, 1fr);
+  gap: 8px;
+  margin: 13px 0;
+  overflow-wrap: anywhere;
+}
+.employee-cards dt {
+  color: #738198;
+  font-size: 13px;
+}
+.employee-cards dd {
+  margin: 0;
+}
+.evaluator-identity {
+  margin-top: auto;
+  padding-top: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.matrix-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.assessment-matrix {
+  min-width: 650px;
+  table-layout: fixed;
+}
+.assessment-matrix th:first-child {
+  width: 38%;
+}
+.assessment-matrix th,
+.assessment-matrix td {
+  padding: 10px 5px;
+  text-align: center;
+  vertical-align: middle;
+}
+.assessment-matrix tbody th {
+  text-align: left;
+  background: white;
+  font-weight: 400;
+  line-height: 1.6;
+}
+.assessment-matrix label {
+  margin: 0;
+  padding: 10px 0;
+  cursor: pointer;
+}
+.assessment-matrix input[type="radio"] {
+  width: 18px;
+  height: 18px;
+  margin: auto;
+  accent-color: #377fba;
+}
+.assessment-matrix input:focus-visible {
+  outline: 3px solid #9882e1;
+  outline-offset: 3px;
+}
+.assessment-matrix textarea {
+  text-align: left;
+}
+.muted {
+  color: #738198;
+}
+.writing-tip {
+  background: #f2ecfc;
+  border: 1px solid #e2d5f5;
+  color: #665180;
+  padding: 13px;
+  border-radius: 8px;
+  line-height: 1.7;
+}
+.development-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.succession-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.succession-row select {
+  min-width: 0;
+}
+.succession-row button {
+  flex-shrink: 0;
+}
+.team-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.team-heading h2 {
+  font-size: 18px;
+}
+.team-table {
+  min-width: 800px;
+}
+.team-table td {
+  white-space: pre-line;
+}
+@media (max-width: 1100px) {
+  .evaluator-shell {
+    height: auto;
+    overflow: visible;
+  }
+  .evaluator-content,
+  .evaluation-page {
+    overflow: visible;
+  }
+  .evaluation-grid {
+    display: flex;
+    flex-direction: column;
+  }
+  .employee-cards,
+  .evaluation-body {
+    overflow: visible;
+  }
+  .evaluation-actions {
+    position: static;
+  }
+  .development-pair {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+}
+@media (max-width: 650px) {
+  .evaluator-shell {
+    flex-direction: column;
+  }
+  .evaluator-shell .sidebar {
+    width: 100%;
+    padding: 12px;
+  }
+  .evaluator-shell .sidebar h2 {
+    margin: 0 0 10px;
+  }
+  .evaluator-identity {
+    padding-top: 8px;
+  }
+  .evaluator-shell .topbar {
+    height: auto;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .evaluator-content {
+    padding: 12px;
+  }
+}

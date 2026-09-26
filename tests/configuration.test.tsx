@@ -166,6 +166,6 @@ describe("新版配置和评分", () => {
         onChange={() => {}}
       />,
     );
-    expect(screen.getAllByRole("option", { name: "不了解" })).toHaveLength(4);
+    expect(screen.getAllByRole("radio", { name: /：不了解$/ })).toHaveLength(4);
   });
 });

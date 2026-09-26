@@ -1,4 +1,5 @@
 import { performanceResult } from "./master-data";
+import { questionResult } from "./scoring";
 import { defaultQuestions } from "./default-questions";
 export type Level = "低" | "中" | "高" | "未知";
 export type Readiness = "Ready Now" | "1–3 Yrs" | "3+ Yrs";
@@ -56,6 +57,7 @@ export type Position = {
 };
 export type Recommendation = { positionId: string; readiness: Readiness };
 export type Assessment = {
+  completedAt?: string;
   answers: Record<string, number | null>;
   strengths: string;
   needs: string;
@@ -179,40 +181,7 @@ export function score(
   answers: Assessment["answers"],
   thresholds: [number, number],
 ): Level {
-  const dimensions = [
-    ...new Set(questions.map((q) => q.dimension).filter(Boolean)),
-  ] as string[];
-  if (dimensions.length > 1) {
-    const means = dimensions
-      .map((d) => {
-        let s = 0,
-          w = 0;
-        for (const q of questions.filter((x) => x.dimension === d)) {
-          const n = answers[q.id];
-          if (typeof n === "number" && n >= 1 && n <= 6) {
-            s += (q.reverse ? 7 - n : n) * (q.weight ?? 1);
-            w += q.weight ?? 1;
-          }
-        }
-        return w ? s / w : null;
-      })
-      .filter((x): x is number => x !== null);
-    if (!means.length) return "未知";
-    const mean = means.reduce((a, b) => a + b, 0) / means.length;
-    return mean < thresholds[0] ? "低" : mean < thresholds[1] ? "中" : "高";
-  }
-  let sum = 0,
-    weight = 0;
-  for (const q of questions) {
-    const n = answers[q.id];
-    if (typeof n === "number" && n >= 1 && n <= 6) {
-      sum += (q.reverse ? 7 - n : n) * (q.weight ?? 1);
-      weight += q.weight ?? 1;
-    }
-  }
-  if (!weight) return "未知";
-  const mean = sum / weight;
-  return mean < thresholds[0] ? "低" : mean < thresholds[1] ? "中" : "高";
+  return questionResult(questions, answers, thresholds).level;
 }
 export function complete(p: Project, a?: Assessment): boolean {
   return (
@@ -378,6 +347,12 @@ export function validateAssessment(p: Project, value: Assessment): void {
     throw Error("评估数据结构无效");
   for (const k of ["strengths", "needs", "advice", "mobilityNote"] as const)
     if (typeof value[k] !== "string") throw Error("评估文本字段无效");
+  if (
+    value.completedAt !== undefined &&
+    (typeof value.completedAt !== "string" ||
+      !Number.isFinite(Date.parse(value.completedAt)))
+  )
+    throw Error("完成时间无效");
   for (const q of [...p.potential, ...p.risk]) {
     const n = value.answers[q.id];
     if (n !== null && (!Number.isInteger(n) || Number(n) < 1 || Number(n) > 6))

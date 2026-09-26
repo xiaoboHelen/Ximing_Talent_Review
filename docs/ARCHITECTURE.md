@@ -523,3 +523,12 @@ type AppError = {
 - features/MasterData 为三个管理页和导入导出页共用组件，负责搜索、表单、转交及二次确认、CSV 预览。所有写入通过 App 的 persist 完成加密保存和一次操作日志。
 - file-format/files 负责 CSV 解析与动态字段规范化，复用领域校验；编号为唯一身份，评估人姓名按关联读取。
 - 本次覆盖旧文档中“整表替换”“导入人数目标校验”的规则；最终以 PRD 本次修订为准。
+
+## 评估人工作区结构修订（2026-09-26，已确认）
+
+- features/EvaluatorWorkspace 承担独立评估会话、统一异步保存边界、身份切换、响应式双栏、个人导出和团队汇总；App 仅承担登录和入口切换。保存返回最新数据，后续操作使用返回值，避免闭包旧草稿覆盖。
+- features/AssessmentForm 为受控题本组件，包含潜力/风险/意愿矩阵、条件说明、发展信息和多岗位准备度，不直接持久化。
+- domain/scoring 提供纯函数 questionResult；model 与 evaluation 均依赖此模块，避免评分和完成状态之间形成运行时循环依赖。
+- domain/evaluation 管理 savedAssessment 内容比较和完成时间、teamRows 共享导出视图；评分均分与等级统一复用 questionResult，保留旧模型规则。Assessment.completedAt 为可选字段，不重写历史快照。
+- file-format/files 为登录目录增加可选展示元数据，密码和业务资料仍通过原有加密载荷传递；storage/vault-store 保持按项目、批次和评估人隔离。
+- 宽窄布局仅通过 CSS 改变排列，不复制操作区或题本状态；未选人和保存中禁用操作。评估人切换失败时保留会话，成功后卸载工作区清理内存状态。

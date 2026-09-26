@@ -1,3 +1,4 @@
+import { EvaluatorWorkspace } from "./features/EvaluatorWorkspace";
 import { MasterData } from "./features/MasterData";
 import { useEffect, useState } from "react";
 import {
@@ -17,10 +18,8 @@ import {
 import {
   createKeys,
   decryptReturn,
-  encryptReturn,
   randomSecret,
   seal,
-  sign,
   unseal,
 } from "./crypto/vault";
 import * as vault from "./storage/vault-store";
@@ -35,7 +34,6 @@ import {
 import { report } from "./reports/report";
 import { ConfigurationWizard } from "./features/ConfigurationWizard";
 import { validateConfiguration } from "./domain/configuration";
-import { AssessmentForm } from "./features/AssessmentForm";
 import { ProjectManager } from "./features/ProjectManager";
 import {
   applyChange,
@@ -100,14 +98,6 @@ export default function App() {
         setP(n);
         setMessage("已加密保存");
       });
-  }
-  async function saveDraft() {
-    if (ev && selected) {
-      const n = { ...ev, drafts: { ...ev.drafts, [selected]: a } };
-      await vault.save(sid, n, password);
-      setEv(n);
-      setMessage("草稿已加密保存");
-    }
   }
   async function login() {
     await run(async () => {
@@ -194,12 +184,14 @@ export default function App() {
                   <label>
                     评估人姓名
                     <select
+                      disabled={busy}
                       value={evaluatorId}
                       onChange={(e) => setEvaluatorId(e.target.value)}
                     >
                       {bundle.entries.map((e) => (
                         <option key={e.id} value={e.id}>
-                          {e.name}（{e.id}）
+                          {e.name}（{e.id}） - {e.position || "未填写"} -{" "}
+                          {e.organizationValue || "未填写"}
                         </option>
                       ))}
                     </select>
@@ -211,6 +203,7 @@ export default function App() {
                 密码
                 <input
                   type="password"
+                  disabled={busy}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="至少 10 个字符"
@@ -258,205 +251,27 @@ export default function App() {
         </div>
       </div>
     );
-  if (ev) {
-    const project = ev.project;
+  if (ev)
     return (
-      <div className="app-shell">
-        <aside className="sidebar">
-          <h2>Talent Review</h2>
-          {["人才评估", "我的团队汇总"].map((v) => (
-            <button
-              className="nav-parent"
-              key={v}
-              onClick={() =>
-                run(async () => {
-                  await saveDraft();
-                  setPage(v);
-                })
-              }
-            >
-              {v}
-            </button>
-          ))}
-          <button
-            className="nav-parent"
-            onClick={() =>
-              run(async () => {
-                await saveDraft();
-                location.reload();
-              })
-            }
-          >
-            保存并锁定
-          </button>
-        </aside>
-        <main className="main">
-          <header className="topbar">
-            <h1>{page}</h1>
-            <span>{project.name}</span>
-          </header>
-          <section className="content">
-            {notice}
-            {page === "人才评估" ? (
-              <>
-                <label>
-                  选择员工
-                  <select
-                    value={selected}
-                    onChange={(e) => {
-                      const id = e.target.value;
-                      run(async () => {
-                        await saveDraft();
-                        setSelected(id);
-                        setA(ev.drafts[id] ?? emptyAssessment());
-                      });
-                    }}
-                  >
-                    <option value="">请选择</option>
-                    {project.employees.map((e) => (
-                      <option key={e.id} value={e.id}>
-                        {displayName(e)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                {selected && (
-                  <>
-                    <p>
-                      绩效：
-                      {
-                        project.employees.find((e) => e.id === selected)
-                          ?.performance
-                      }
-                      。填写后点击保存；切换员工或模块也会保存。
-                    </p>
-                    <AssessmentForm p={project} a={a} onChange={setA} />
-                    <div className="row">
-                      <button
-                        className="primary"
-                        disabled={busy}
-                        onClick={() => run(saveDraft)}
-                      >
-                        保存
-                      </button>
-                      <button
-                        disabled={!complete(project, a)}
-                        onClick={() =>
-                          csv(`${selected}.csv`, [
-                            { 员工编号: selected, 评估: JSON.stringify(a) },
-                          ])
-                        }
-                      >
-                        导出个人 CSV
-                      </button>
-                      <button
-                        disabled={!complete(project, a)}
-                        onClick={() =>
-                          download(
-                            `${selected}.txt`,
-                            JSON.stringify(a, null, 2),
-                          )
-                        }
-                      >
-                        导出个人 TXT
-                      </button>
-                    </div>
-                  </>
-                )}
-              </>
-            ) : (
-              <>
-                <h2>
-                  完成{" "}
-                  {
-                    project.employees.filter((e) =>
-                      complete(project, ev.drafts[e.id]),
-                    ).length
-                  }{" "}
-                  / {project.employees.length}
-                </h2>
-                <button
-                  className="primary"
-                  disabled={
-                    busy ||
-                    !project.employees.length ||
-                    !project.employees.every((e) =>
-                      complete(project, ev.drafts[e.id]),
-                    )
-                  }
-                  onClick={() =>
-                    run(async () => {
-                      const body = {
-                        format: "talent-return" as const,
-                        projectId: project.id,
-                        bundleId: project.bundleId,
-                        evaluatorId: ev.evaluatorId,
-                        revision: ev.revision + 1,
-                        exportId: crypto.randomUUID(),
-                        exportedAt: new Date().toISOString(),
-                        assessments: ev.drafts,
-                      };
-                      const s = {
-                        ...body,
-                        signature: await sign(JSON.stringify(body), ev.secret),
-                      };
-                      const data = await encryptReturn(
-                        s,
-                        project.keys.publicKey,
-                      );
-                      const n = { ...ev, revision: body.revision };
-                      await vault.save(sid, n, password);
-                      setEv(n);
-                      download(
-                        `${ev.evaluatorId}-v${n.revision}.talent-return`,
-                        JSON.stringify(data),
-                      );
-                    })
-                  }
-                >
-                  导出回收文件
-                </button>
-                <button
-                  onClick={() =>
-                    csv(
-                      "团队汇总.csv",
-                      project.employees.map((e) => ({
-                        员工: displayName(e),
-                        完成: complete(project, ev.drafts[e.id]) ? "是" : "否",
-                        评估: JSON.stringify(ev.drafts[e.id] ?? {}),
-                      })),
-                    )
-                  }
-                >
-                  导出团队 CSV
-                </button>
-                <table>
-                  <thead>
-                    <tr>
-                      <th>员工</th>
-                      <th>完成情况</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {project.employees.map((e) => (
-                      <tr key={e.id}>
-                        <td>{displayName(e)}</td>
-                        <td>
-                          {complete(project, ev.drafts[e.id])
-                            ? "已完成"
-                            : "待评估"}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </>
-            )}
-          </section>
-        </main>
-      </div>
+      <EvaluatorWorkspace
+        initial={ev}
+        password={password}
+        storageId={sid}
+        name={
+          bundle?.entries.find((e) => e.id === ev.evaluatorId)?.name ??
+          ev.evaluatorId
+        }
+        onSwitch={() => {
+          setEv(null);
+          setPassword("");
+          setSelected("");
+          setA(emptyAssessment());
+          setMessage("");
+          setMode("evaluator");
+          setPage("人才评估");
+        }}
+      />
     );
-  }
   const project = p!;
   function adjust(
     id: string,

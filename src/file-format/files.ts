@@ -9,7 +9,13 @@ export type Bundle = {
   version: 1;
   projectId: string;
   bundleId: string;
-  entries: { id: string; name: string; data: Sealed }[];
+  entries: {
+    id: string;
+    name: string;
+    position?: string;
+    organizationValue?: string;
+    data: Sealed;
+  }[];
 };
 export const embedded = (): Bundle | null => {
   const el = document.getElementById("talent-bundle");
@@ -195,6 +201,8 @@ export async function buildBundle(p: Project): Promise<Bundle> {
     entries.push({
       id: evaluator.id,
       name: evaluator.name,
+      position: evaluator.position,
+      organizationValue: evaluator.organizationValue ?? evaluator.department,
       data: await seal(payload, evaluator.password),
     });
   }

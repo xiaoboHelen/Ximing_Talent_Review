@@ -259,3 +259,13 @@ npm run preview
 - 分发登录条目增加可选 position、organizationValue，仅供公开身份选择；评估业务仍在密码加密载荷内。项目、批次、评估人的 IndexedDB 隔离键及加密验签协议不变。
 - 保存过程由互斥锁防止重复操作，等待持久化后再切换或下载；失败不继续。旧 HTML 不自动更新，需要重新生成分发文件。
 - 验证采用 Vitest 领域/组件测试及 Edge file:// 宽窄屏流程，覆盖保存失败、时间、草稿隔离和导出回收；虚构测试产物保存在被忽略的 local-data 中。
+
+## 主理人校准升级技术修订（2026-09-27，已确认）
+
+- 无新增依赖，React 共享校准组件、CSS Grid 九宫格及可换行岗位列，窄屏表格/矩阵局部横向滚动。九宫格支持原生拖放及键盘方向键。
+- Project 新增可选 calibration（nine、succession、slots、removed）、successionOverrides 和 mobilityColumns。修改标记与 HR 继任覆盖独立；均进入现有加密持久化与备份，不修改交换协议版本。
+- calibration 缺失时根据旧 dirty 与原始值差异推导，无法归属时保留两处提示。首次相关操作或回收时固化迁移结果。
+- 未回收继任覆盖不创建 raw/current 假评估，首次回收正常生成当前评估后应用覆盖，确认标记后覆盖仍有效。重置继任清除覆盖并恢复最新原始推荐。
+- 评分复用 questionResult；IDP 展示原问卷均分、风险校准仅改等级；新增报告不输出原始发展列，但保留原始数据及旧快照。
+- 分发构建删除主理人 calibration、successionOverrides、mobilityColumns，防止主理人校准数据进入评估人载荷。岗位删除保护检查未回收继任引用。
+- 所有修改在副本上执行，保存成功才更新页面；主理人操作互斥，单次校准/重置一条具体日志。测试覆盖领域行为、组件和 Edge file:// 宽窄屏。

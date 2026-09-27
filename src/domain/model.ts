@@ -94,6 +94,14 @@ export type Submission = {
 };
 export type Log = { id: string; at: string; action: string; detail: string };
 export type Project = {
+  calibration?: {
+    nine: string[];
+    succession: string[];
+    slots: string[];
+    removed: Record<string, string[]>;
+  };
+  successionOverrides?: Record<string, Recommendation[]>;
+  mobilityColumns?: string[];
   modelVersion?: 2;
   configurationComplete?: boolean;
   firstWizardShown?: boolean;

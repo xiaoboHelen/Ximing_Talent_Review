@@ -532,3 +532,12 @@ type AppError = {
 - domain/evaluation 管理 savedAssessment 内容比较和完成时间、teamRows 共享导出视图；评分均分与等级统一复用 questionResult，保留旧模型规则。Assessment.completedAt 为可选字段，不重写历史快照。
 - file-format/files 为登录目录增加可选展示元数据，密码和业务资料仍通过原有加密载荷传递；storage/vault-store 保持按项目、批次和评估人隔离。
 - 宽窄布局仅通过 CSS 改变排列，不复制操作区或题本状态；未选人和保存中禁用操作。评估人切换失败时保留会话，成功后卸载工作区清理内存状态。
+
+## 主理人校准结构修订（2026-09-27，已确认）
+
+- domain/calibration 集中维护九格映射、修改标记兼容、继任覆盖、重置/确认、回收合并和意愿题目映射；domain/selectors 统一 IDP 第9/7/8格加继任人员范围。
+- features/Calibration 提供 NineBox、Succession、Development、RiskList、MobilityList、MobilityDistribution，独立页面和校准会议复用同一组件；App 负责加密保存边界与回收调用，不再内嵌重复校准 UI。
+- Project.calibration 仅为待确认显示状态；successionOverrides 保存 HR 继任决定，包括空数组表示明确清空。recommendations 选择器统一优先级：覆盖、当前评估、原始评估；未回收人员不伪造 current。
+- mobilityColumns 保存三个稳定题目 ID，不根据自定义文本猜测；缺少字段兼容内置及初代题库。
+- 发展行动一次保存当前 assessment 发展字段和 plans；校准会议只读 raw，报告使用 current.assessment 回退 raw，原始记录及历史快照不变。
+- 分发载荷剔除本次新增主理人元数据；备份保留它们，项目之间无共享可变状态。

@@ -1,17 +1,20 @@
+import {
+  NineBox,
+  Succession,
+  Development,
+  RiskList,
+  MobilityList,
+  MobilityDistribution,
+} from "./features/Calibration";
+import { receiveAssessment } from "./domain/calibration";
 import { EvaluatorWorkspace } from "./features/EvaluatorWorkspace";
 import { MasterData } from "./features/MasterData";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import {
   audit,
-  baseline,
-  complete,
-  displayName,
-  emptyAssessment,
-  mobilityLabels,
   newProject,
   type Project,
   type EvaluatorData,
-  type Assessment,
   type Submission,
   type Level,
 } from "./domain/model";
@@ -35,11 +38,7 @@ import { report } from "./reports/report";
 import { ConfigurationWizard } from "./features/ConfigurationWizard";
 import { validateConfiguration } from "./domain/configuration";
 import { ProjectManager } from "./features/ProjectManager";
-import {
-  applyChange,
-  currentPerformance,
-  developmentReasons,
-} from "./domain/selectors";
+import { applyChange, currentPerformance } from "./domain/selectors";
 const bundle = embedded();
 const nav = {
   设置: ["配置向导", "数据导入与导出", "操作日志"],
@@ -60,12 +59,11 @@ export default function App() {
     [busy, setBusy] = useState(false),
     [exists, setExists] = useState(false),
     [evaluatorId, setEvaluatorId] = useState(bundle?.entries[0]?.id ?? ""),
-    [selected, setSelected] = useState(""),
-    [a, setA] = useState<Assessment>(emptyAssessment()),
     [pending, setPending] = useState<Submission | null>(null),
     [template, setTemplate] = useState<string>(),
     [tab, setTab] = useState("九宫格");
   const sid = `evaluator:${bundle?.projectId}:${bundle?.bundleId}:${evaluatorId}`;
+  const operationLock = useRef(false);
   useEffect(() => {
     vault
       .exists("owner")
@@ -73,7 +71,8 @@ export default function App() {
       .catch(() => setMessage("本地存储不可用"));
   }, []);
   async function run(fn: () => Promise<void>) {
-    if (busy) return;
+    if (operationLock.current) return;
+    operationLock.current = true;
     setBusy(true);
     setMessage("");
     try {
@@ -81,6 +80,7 @@ export default function App() {
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "操作失败");
     } finally {
+      operationLock.current = false;
       setBusy(false);
     }
   }
@@ -264,8 +264,6 @@ export default function App() {
         onSwitch={() => {
           setEv(null);
           setPassword("");
-          setSelected("");
-          setA(emptyAssessment());
           setMessage("");
           setMode("evaluator");
           setPage("人才评估");
@@ -273,542 +271,19 @@ export default function App() {
       />
     );
   const project = p!;
-  function adjust(
-    id: string,
-    patch: Partial<Project["current"][string]>,
-    action: string,
-  ) {
-    return change((n) => {
-      const before = structuredClone(n.current[id]);
-      n.current[id] = { ...n.current[id], ...patch, dirty: true };
-      audit(
-        n,
-        action,
-        `${id}: ${JSON.stringify(before)} → ${JSON.stringify(n.current[id])}`,
-      );
-    }, action);
-  }
-  function nine() {
-    return (
-      <>
-        <p>
-          拖拽或使用卡片下拉框调整。金色边框表示 HR 修改。未知潜力不强制落位。
-        </p>
-        <div className="nine-grid">
-          {[...levels].reverse().flatMap((potential) =>
-            levels.map((performance) => (
-              <div
-                className="box"
-                key={potential + performance}
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={(e) => {
-                  const id = e.dataTransfer.getData("text/plain");
-                  if (project.current[id])
-                    adjust(id, { potential, performance }, "九宫格移动");
-                }}
-              >
-                <h3>
-                  {performance}绩效 × {potential}潜力
-                </h3>
-                {project.employees
-                  .filter(
-                    (e) =>
-                      project.current[e.id]?.potential === potential &&
-                      project.current[e.id]?.performance === performance,
-                  )
-                  .map((e) => (
-                    <div
-                      className={`talent-card ${project.current[e.id].dirty ? "changed" : ""}`}
-                      draggable
-                      onDragStart={(ev) =>
-                        ev.dataTransfer.setData("text/plain", e.id)
-                      }
-                      key={e.id}
-                    >
-                      <strong>{displayName(e)}</strong>
-                      <small>
-                        原始：
-                        {baseline(project, e, project.raw[e.id]).performance}
-                        绩效 ×{" "}
-                        {baseline(project, e, project.raw[e.id]).potential}潜力
-                      </small>
-                      <select
-                        aria-label={`${e.name}九宫格`}
-                        value={`${performance}|${potential}`}
-                        onChange={(ev) => {
-                          const [perf, pot] = ev.target.value.split(
-                            "|",
-                          ) as Level[];
-                          adjust(
-                            e.id,
-                            { performance: perf, potential: pot },
-                            "九宫格调整",
-                          );
-                        }}
-                      >
-                        {levels.flatMap((perf) =>
-                          levels.map((pot) => (
-                            <option key={perf + pot} value={`${perf}|${pot}`}>
-                              {perf}绩效 × {pot}潜力
-                            </option>
-                          )),
-                        )}
-                      </select>
-                    </div>
-                  ))}
-              </div>
-            )),
-          )}
-        </div>
-        <p>
-          尚未落位：
-          {
-            project.employees.filter(
-              (e) =>
-                !project.current[e.id] ||
-                project.current[e.id].potential === "未知",
-            ).length
-          }{" "}
-          人
-        </p>
-        <button
-          onClick={() => {
-            if (confirm("重置九宫格为最新回收结果？"))
-              change((n) => {
-                n.employees.forEach((e) => {
-                  if (n.raw[e.id]) {
-                    const b = baseline(n, e, n.raw[e.id]);
-                    n.current[e.id] = {
-                      ...n.current[e.id],
-                      performance: b.performance,
-                      potential: b.potential,
-                      dirty: true,
-                    };
-                  }
-                });
-              }, "重置九宫格");
-          }}
-        >
-          重置九宫格
-        </button>
-        <button
-          onClick={() =>
-            change(
-              (n) =>
-                Object.values(n.current).forEach((c) => {
-                  c.dirty = false;
-                }),
-              "确认清除修改标记",
-            )
-          }
-        >
-          确认并清除修改标记
-        </button>
-      </>
+  const calibrationProps = { p: project, busy, change };
+  const nine = () => <NineBox {...calibrationProps} />;
+  const succession = () => <Succession {...calibrationProps} />;
+  const idp = (full: boolean) => (
+    <Development {...calibrationProps} full={full} />
+  );
+  const reference = (risk: boolean) =>
+    risk ? (
+      <RiskList {...calibrationProps} />
+    ) : (
+      <MobilityList {...calibrationProps} />
     );
-  }
-  function succession() {
-    return (
-      <>
-        {project.positions.map((pos) => (
-          <section className="panel" key={pos.id}>
-            <h3>
-              {pos.name} · {pos.department}
-            </h3>
-            <div className="succession-grid">
-              {(["Ready Now", "1–3 Yrs", "3+ Yrs"] as const).map(
-                (readiness) => (
-                  <div
-                    className="box"
-                    key={readiness}
-                    onDragOver={(e) => e.preventDefault()}
-                    onDrop={(e) => {
-                      try {
-                        const { id, from } = JSON.parse(
-                            e.dataTransfer.getData("text/plain"),
-                          ),
-                          c = project.current[id];
-                        if (c)
-                          adjust(
-                            id,
-                            {
-                              assessment: {
-                                ...c.assessment,
-                                recommendations: [
-                                  ...c.assessment.recommendations.filter(
-                                    (r) =>
-                                      r.positionId !== from &&
-                                      r.positionId !== pos.id,
-                                  ),
-                                  { positionId: pos.id, readiness },
-                                ],
-                              },
-                            },
-                            "继任移动",
-                          );
-                      } catch {
-                        setMessage("无法移动");
-                      }
-                    }}
-                  >
-                    <h4>{readiness}</h4>
-                    {project.employees
-                      .filter((e) =>
-                        project.current[e.id]?.assessment.recommendations.some(
-                          (r) =>
-                            r.positionId === pos.id &&
-                            r.readiness === readiness,
-                        ),
-                      )
-                      .map((e) => (
-                        <div
-                          className={`talent-card ${project.current[e.id].dirty ? "changed" : ""}`}
-                          draggable
-                          onDragStart={(ev) =>
-                            ev.dataTransfer.setData(
-                              "text/plain",
-                              JSON.stringify({ id: e.id, from: pos.id }),
-                            )
-                          }
-                          key={e.id}
-                        >
-                          {displayName(e)}
-                          <button
-                            onClick={() => {
-                              const c = project.current[e.id];
-                              adjust(
-                                e.id,
-                                {
-                                  assessment: {
-                                    ...c.assessment,
-                                    recommendations:
-                                      c.assessment.recommendations.filter(
-                                        (r) => r.positionId !== pos.id,
-                                      ),
-                                  },
-                                },
-                                "删除接班人",
-                              );
-                            }}
-                          >
-                            删除
-                          </button>
-                        </div>
-                      ))}
-                    <select
-                      value=""
-                      aria-label={`${pos.name}${readiness}添加接班人`}
-                      onChange={(e) => {
-                        const id = e.target.value,
-                          c = project.current[id];
-                        adjust(
-                          id,
-                          {
-                            assessment: {
-                              ...c.assessment,
-                              recommendations: [
-                                ...c.assessment.recommendations,
-                                { positionId: pos.id, readiness },
-                              ],
-                            },
-                          },
-                          "添加接班人",
-                        );
-                      }}
-                    >
-                      <option value="">添加接班人</option>
-                      {project.employees
-                        .filter(
-                          (e) =>
-                            project.current[e.id] &&
-                            !project.current[
-                              e.id
-                            ].assessment.recommendations.some(
-                              (r) => r.positionId === pos.id,
-                            ),
-                        )
-                        .map((e) => (
-                          <option key={e.id} value={e.id}>
-                            {displayName(e)}
-                          </option>
-                        ))}
-                    </select>
-                  </div>
-                ),
-              )}
-            </div>
-          </section>
-        ))}
-        {!project.positions.length && <p>请先导入关键岗位。</p>}
-      </>
-    );
-  }
-  function idp(full: boolean) {
-    return (
-      <>
-        {project.employees
-          .filter(
-            (e) =>
-              project.current[e.id] &&
-              (!full || developmentReasons(project, e.id).length > 0),
-          )
-          .map((e) => (
-            <details className="panel" key={e.id}>
-              <summary>{displayName(e)} · 展开编辑</summary>
-              <p>
-                当前落位：{currentPerformance(project, e)}绩效 ×{" "}
-                {project.current[e.id].potential}潜力
-                {full &&
-                  `；纳入原因：${developmentReasons(project, e.id).join("、")}`}
-              </p>
-              <p>
-                原始优势：{project.raw[e.id].strengths}
-                <br />
-                原始待提升：{project.raw[e.id].needs}
-                <br />
-                原始发展建议：{project.raw[e.id].advice}
-              </p>
-              <form
-                onSubmit={(ev) => {
-                  ev.preventDefault();
-                  const f = new FormData(ev.currentTarget);
-                  if (full)
-                    change((n) => {
-                      const before = n.plans[e.id];
-                      n.plans[e.id] = {
-                        goals: String(f.get("goals")),
-                        actions: String(f.get("actions")),
-                        mentor: String(f.get("mentor")),
-                        measures: String(f.get("measures")),
-                        notes: String(f.get("notes")),
-                      };
-                      audit(
-                        n,
-                        "发展计划字段修改",
-                        `${e.id}: ${JSON.stringify(before)} → ${JSON.stringify(n.plans[e.id])}`,
-                      );
-                    }, "保存发展计划");
-                  else {
-                    const c = project.current[e.id];
-                    adjust(
-                      e.id,
-                      {
-                        assessment: {
-                          ...c.assessment,
-                          strengths: String(f.get("strengths")),
-                          needs: String(f.get("needs")),
-                          advice: String(f.get("advice")),
-                        },
-                      },
-                      "发展建议校准",
-                    );
-                  }
-                }}
-              >
-                {full
-                  ? (
-                      [
-                        "goals",
-                        "actions",
-                        "mentor",
-                        "measures",
-                        "notes",
-                      ] as const
-                    ).map((k, i) => (
-                      <label key={k}>
-                        {
-                          [
-                            "发展目标",
-                            "行动措施",
-                            "导师 / 辅导人",
-                            "成功衡量标准",
-                            "备注",
-                          ][i]
-                        }
-                        <textarea
-                          name={k}
-                          defaultValue={project.plans[e.id]?.[k] ?? ""}
-                        />
-                      </label>
-                    ))
-                  : (["strengths", "needs", "advice"] as const).map((k, i) => (
-                      <label key={k}>
-                        {["优势", "待提升", "发展建议"][i]}
-                        <textarea
-                          name={k}
-                          defaultValue={project.current[e.id].assessment[k]}
-                        />
-                      </label>
-                    ))}
-                <button className="primary" disabled={busy}>
-                  保存
-                </button>
-              </form>
-            </details>
-          ))}
-        <p>
-          {full
-            ? "自动纳入高潜力人才及有接班准备度的员工。"
-            : "仅校准评估人发展信息；发展目标等字段在发展行动中维护。"}
-        </p>
-      </>
-    );
-  }
-  function reference(risk: boolean) {
-    return (
-      <>
-        {!risk && (
-          <div className="panel">
-            <h3>跨团队意愿分布</h3>
-            <p>每题以已回收人数为分母；不了解单独统计，不计入潜力或风险。</p>
-            {(
-              project.mobilityQuestions?.map((q) => q.text) ?? mobilityLabels
-            ).map((text, i) => {
-              const values = Object.values(project.current).map(
-                (c) => c.assessment.mobility[i],
-              );
-              return (
-                <p key={i}>
-                  <strong>{text}：</strong>
-                  {["愿意", "有条件", "不愿意", "不了解"]
-                    .map((v) => {
-                      const n = values.filter((x) => x === v).length;
-                      return `${v} ${n} 人（${values.length ? ((n / values.length) * 100).toFixed(1) : "0"}%）`;
-                    })
-                    .join(" / ")}
-                </p>
-              );
-            })}
-          </div>
-        )}
-        <table>
-          <thead>
-            <tr>
-              <th>员工</th>
-              <th>原始值</th>
-              <th>当前值</th>
-              <th>来源</th>
-            </tr>
-          </thead>
-          <tbody>
-            {project.employees
-              .filter((e) => project.current[e.id])
-              .map((e) => (
-                <tr key={e.id}>
-                  <td>{displayName(e)}</td>
-                  <td>
-                    {risk
-                      ? baseline(project, e, project.raw[e.id]).risk
-                      : project.raw[e.id].mobility
-                          .map(
-                            (v, i) =>
-                              `${project.mobilityQuestions?.[i]?.text ?? mobilityLabels[i]}：${v}${v === "有条件" ? `（${project.raw[e.id].mobilityConditions?.[i] ?? "未记录条件"}）` : ""}`,
-                          )
-                          .join(" / ")}
-                  </td>
-                  <td>
-                    {risk ? (
-                      <select
-                        value={project.current[e.id].risk}
-                        onChange={(ev) =>
-                          adjust(
-                            e.id,
-                            { risk: ev.target.value as Level },
-                            "风险校准",
-                          )
-                        }
-                      >
-                        {[...levels, "未知"].map((v) => (
-                          <option key={v}>{v}</option>
-                        ))}
-                      </select>
-                    ) : (
-                      project.current[e.id].assessment.mobility.map((v, i) => (
-                        <label key={i}>
-                          {project.mobilityQuestions?.[i]?.text ??
-                            mobilityLabels[i]}
-                          <select
-                            aria-label={`${e.name}意愿${i}`}
-                            key={i}
-                            value={v}
-                            onChange={(ev) => {
-                              const c = project.current[e.id];
-                              let condition =
-                                c.assessment.mobilityConditions?.[i] ?? "";
-                              if (
-                                project.modelVersion === 2 &&
-                                ev.target.value === "有条件"
-                              ) {
-                                const entered = prompt(
-                                  "请填写该项意愿的条件说明",
-                                  condition,
-                                );
-                                if (!entered?.trim()) {
-                                  setMessage(
-                                    "有条件必须填写条件说明，未保存本次修改",
-                                  );
-                                  return;
-                                }
-                                condition = entered.trim();
-                              }
-                              adjust(
-                                e.id,
-                                {
-                                  assessment: {
-                                    ...c.assessment,
-                                    mobilityConditions:
-                                      c.assessment.mobility.map((_, j) =>
-                                        i === j
-                                          ? condition
-                                          : (c.assessment.mobilityConditions?.[
-                                              j
-                                            ] ?? ""),
-                                      ),
-                                    mobility: c.assessment.mobility.map(
-                                      (x, j) => (j === i ? ev.target.value : x),
-                                    ),
-                                  },
-                                },
-                                "意愿校准",
-                              );
-                            }}
-                          >
-                            {["愿意", "不愿意", "有条件", "不了解"].map((x) => (
-                              <option key={x}>{x}</option>
-                            ))}
-                          </select>
-                          {v === "有条件" && (
-                            <span>
-                              条件：
-                              {project.current[e.id].assessment
-                                .mobilityConditions?.[i] ?? "未记录条件"}
-                            </span>
-                          )}
-                        </label>
-                      ))
-                    )}
-                  </td>
-                  <td>
-                    {JSON.stringify(
-                      risk
-                        ? project.current[e.id].risk
-                        : project.current[e.id].assessment.mobility,
-                    ) ===
-                    JSON.stringify(
-                      risk
-                        ? baseline(project, e, project.raw[e.id]).risk
-                        : project.raw[e.id].mobility,
-                    )
-                      ? "评估人"
-                      : "HR 校准"}
-                  </td>
-                </tr>
-              ))}
-          </tbody>
-        </table>
-      </>
-    );
-  }
+
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -844,8 +319,6 @@ export default function App() {
             setLocalProjectId("");
             setPending(null);
             setTemplate(undefined);
-            setSelected("");
-            setA(emptyAssessment());
             setTab("九宫格");
             setMessage("");
             setPage("项目概览");
@@ -1010,13 +483,7 @@ export default function App() {
                           for (const [id, value] of Object.entries(
                             pending.assessments,
                           )) {
-                            n.raw[id] = value;
-                            if (!n.current[id])
-                              n.current[id] = baseline(
-                                n,
-                                n.employees.find((e) => e.id === id)!,
-                                value,
-                              );
+                            receiveAssessment(n, id, value);
                           }
                           n.receipts[pending.evaluatorId] = pending;
                           await persist(
@@ -1125,6 +592,7 @@ export default function App() {
               {page === "人才仪表盘" ? (
                 <div className="panel">
                   <h2>人才分布与部门对比</h2>
+                  <MobilityDistribution p={project} />
                   <p>
                     统计采用当前校准结果；尚未回收的员工绩效使用导入值，潜力与风险显示未知。
                   </p>
@@ -1245,7 +713,7 @@ export default function App() {
                   "继任计划",
                   "IDP",
                   "离职风险（参考）",
-                  "跨区意愿（参考）",
+                  "跨团队意愿（参考）",
                 ].map((t) => (
                   <button
                     className={tab === t ? "primary" : "ghost"}

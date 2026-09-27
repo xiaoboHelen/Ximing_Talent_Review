@@ -189,6 +189,9 @@ export async function buildBundle(p: Project): Promise<Bundle> {
     subset.logs = [];
     subset.batches = [];
     subset.receipts = {};
+    delete subset.calibration;
+    delete subset.successionOverrides;
+    delete subset.mobilityColumns;
     subset.returnSecrets = {};
     subset.keys.privateKey = {};
     const payload: EvaluatorData = {

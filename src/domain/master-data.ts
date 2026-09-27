@@ -212,7 +212,10 @@ export function removeRow(
       [
         ...Object.values(p.raw),
         ...Object.values(p.current).map((x) => x.assessment),
-      ].some((a) => a.recommendations.some((r) => r.positionId === id))
+      ].some((a) => a.recommendations.some((r) => r.positionId === id)) ||
+      Object.values(p.successionOverrides ?? {}).some((rs) =>
+        rs.some((r) => r.positionId === id),
+      )
     )
       throw Error("岗位已被继任推荐引用，请先移除关联");
     n.positions = n.positions.filter((e) => e.id !== id);
@@ -220,6 +223,7 @@ export function removeRow(
     n.employees = n.employees.filter((e) => e.id !== id);
     delete n.raw[id];
     delete n.current[id];
+    if (n.successionOverrides) delete n.successionOverrides[id];
     delete n.plans[id];
   }
   return n;

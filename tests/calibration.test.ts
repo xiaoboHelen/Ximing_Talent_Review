@@ -63,7 +63,7 @@ it("详细日志不重复，普通操作仍有日志，原项目不被改变", (
 it("校准后绩效统计更新，IDP 根据当前潜力和接班建议更新，保留计划", () => {
   const { p, employee: e } = fixture();
   expect(currentPerformance(p, e)).toBe("高");
-  expect(developmentReasons(p, e.id)).toEqual(["当前高潜力"]);
+  expect(developmentReasons(p, e.id)).toEqual(["卓越领导者"]);
   p.plans[e.id] = {
     goals: "示例目标",
     actions: "",
@@ -82,7 +82,9 @@ it("校准后绩效统计更新，IDP 根据当前潜力和接班建议更新，
   p.current[e.id].assessment.recommendations = [];
   expect(developmentReasons(p, e.id)).toEqual([]);
   p.current[e.id].potential = "高";
-  expect(developmentReasons(p, e.id)).toEqual(["当前高潜力"]);
+  expect(developmentReasons(p, e.id)).toEqual([]);
+  p.current[e.id].performance = "中";
+  expect(developmentReasons(p, e.id)).toEqual(["专业骨干者"]);
   expect(p.plans[e.id].goals).toBe("示例目标");
   expect(e.performance).toBe("A");
   delete p.current[e.id];

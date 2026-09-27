@@ -132,7 +132,10 @@ describe("离线核心流程", () => {
     p.current.e1.assessment.strengths = "校准";
     expect(p.raw.e1.strengths).toContain("<script>");
     const html = report(p);
-    expect(html).toContain("&lt;script&gt;");
+    expect(html).toContain("校准");
+    expect(html).not.toContain("&lt;script&gt;");
+    p.current.e1.assessment.advice = "<script>unsafe</script>";
+    expect(report(p)).toContain("&lt;script&gt;unsafe&lt;/script&gt;");
     expect(html).not.toContain("<script>alert");
   });
   it("CSV 错误整表拒绝", async () => {

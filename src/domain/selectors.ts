@@ -5,19 +5,17 @@ import {
   type Level,
   type Project,
 } from "./model";
+import { boxFor, recommendations } from "./calibration";
 
 export function currentPerformance(p: Project, e: Employee): Level {
   return p.current[e.id]?.performance ?? performanceLevel(p, e);
 }
 
 export function developmentReasons(p: Project, id: string): string[] {
-  const current = p.current[id];
-  if (!current) return [];
+  const box = boxFor(p, id);
   return [
-    ...(current.potential === "高" ? ["当前高潜力"] : []),
-    ...(current.assessment.recommendations.length
-      ? ["已有接班岗位及准备度"]
-      : []),
+    ...(box && [9, 7, 8].includes(box.id) ? [box.name] : []),
+    ...(recommendations(p, id).length ? ["已有接班岗位及准备度"] : []),
   ];
 }
 

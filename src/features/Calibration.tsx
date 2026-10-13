@@ -1,4 +1,12 @@
-import { Fragment, useState } from "react";
+import {
+  currentDevelopment,
+  planStatus,
+  idpPeople,
+  planFields,
+  developmentPlanReport,
+} from "../domain/development";
+import { download } from "../file-format/files";
+import { Fragment, useState, useRef } from "react";
 import {
   audit,
   baseline,
@@ -28,7 +36,7 @@ import { orgValue } from "../domain/master-data";
 type Props = {
   p: Project;
   busy: boolean;
-  change: (fn: (p: Project) => void, action: string) => Promise<void>;
+  change: (fn: (p: Project) => void, action: string) => Promise<void | Project>;
 };
 const org = (p: Project) => p.organizationColumn || "组织/团队归属";
 function BoxBadge({ p, id }: { p: Project; id: string }) {
@@ -409,7 +417,62 @@ function Excerpt({ text }: { text: string }) {
 export function Development({ full, ...props }: Props & { full: boolean }) {
   const { p, busy, change } = props;
   const [expanded, setExpanded] = useState("");
-  const people = p.employees.filter((e) => developmentReasons(p, e.id).length);
+  const [working, setWorking] = useState(false);
+  const [error, setError] = useState("");
+  const form = useRef<HTMLFormElement>(null);
+  const latest = useRef(p);
+  latest.current = p;
+  const people = idpPeople(p);
+  async function save() {
+    if (!expanded || !form.current) return;
+    if (!form.current.reportValidity()) throw Error("请检查填写内容");
+    const values = new FormData(form.current);
+    let result: void | Project;
+    result = await change((n) => {
+      const before = {
+        development: currentDevelopment(n, expanded),
+        plan: n.plans[expanded],
+      };
+      const next = Object.fromEntries(
+        planFields.map((k) => [k, String(values.get(k) ?? "")]),
+      );
+      if (n.current[expanded])
+        for (const k of ["strengths", "needs", "advice"] as const)
+          n.current[expanded].assessment[k] = next[k];
+      n.plans[expanded] = {
+        goals: next.goals,
+        actions: next.actions,
+        mentor: next.mentor,
+        measures: next.measures,
+        notes: next.notes,
+      };
+      audit(
+        n,
+        "发展信息与计划校准",
+        `${expanded}: ${JSON.stringify(before)} → ${JSON.stringify(next)}`,
+      );
+    }, "保存发展计划");
+    if (!result) throw Error("未能保存发展计划");
+    return result;
+  }
+  async function perform(exporting = false) {
+    if (working || busy) return;
+    setWorking(true);
+    setError("");
+    try {
+      const next = await save();
+      if (exporting)
+        download(
+          `${p.name}-发展计划.html`,
+          developmentPlanReport(next ?? latest.current),
+          "text/html;charset=utf-8",
+        );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "保存失败");
+    } finally {
+      setWorking(false);
+    }
+  }
   return (
     <section>
       <div className="master-heading">
@@ -419,10 +482,26 @@ export function Development({ full, ...props }: Props & { full: boolean }) {
             汇总范围：卓越领导者、专业骨干者、绩效引领者，以及有接班岗位及准备度的员工。
           </p>
         </div>
-        <span className="muted">共 {people.length} 人</span>
+        <div className="row">
+          <span className="muted">共 {people.length} 人</span>
+          {full && (
+            <button
+              className="primary"
+              disabled={busy || working || !people.length}
+              onClick={() => perform(true)}
+            >
+              导出发展计划
+            </button>
+          )}
+        </div>
       </div>
+      {error && (
+        <div role="alert" className="notice">
+          {error}
+        </div>
+      )}
       <div className="table-scroll">
-        <table className="idp-table">
+        <table className={`idp-table ${full ? "idp-manage" : ""}`}>
           <thead>
             <tr>
               {[
@@ -431,41 +510,31 @@ export function Development({ full, ...props }: Props & { full: boolean }) {
                 "潜力分",
                 "发展建议摘要",
                 "优势／待提升摘要",
-              ].map((x) => (
-                <th key={x}>{x}</th>
+                ...(full ? ["计划状态", "操作"] : []),
+              ].map((v) => (
+                <th key={v}>{v}</th>
               ))}
             </tr>
           </thead>
           <tbody>
             {people.map((e) => {
-              const a =
-                (full ? p.current[e.id]?.assessment : undefined) ?? p.raw[e.id];
+              const d = full ? currentDevelopment(p, e.id) : p.raw[e.id];
               const mean = questionResult(
                 p.potential,
                 p.raw[e.id]?.answers ?? {},
                 p.potentialThresholds,
                 p.modelVersion === 2,
               ).mean;
+              const status = planStatus(p, e.id);
               return (
                 <Fragment key={e.id}>
-                  <tr
-                    onClick={() =>
-                      full && setExpanded(expanded === e.id ? "" : e.id)
-                    }
-                  >
+                  <tr>
                     <td>
-                      {full ? (
-                        <button
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            setExpanded(expanded === e.id ? "" : e.id);
-                          }}
-                          aria-label={`${e.name}展开编辑`}
-                        >
-                          {e.name}
-                        </button>
-                      ) : (
-                        e.name
+                      {e.name}
+                      {full && (
+                        <small className="muted idp-position">
+                          {e.position}
+                        </small>
                       )}
                     </td>
                     <td>
@@ -473,103 +542,122 @@ export function Development({ full, ...props }: Props & { full: boolean }) {
                     </td>
                     <td>{mean === null ? "未回收／未知" : mean.toFixed(2)}</td>
                     <td>
-                      <Excerpt text={a?.advice ?? ""} />
+                      <Excerpt text={d?.advice ?? ""} />
                     </td>
                     <td>
                       <Excerpt
                         text={
-                          a ? `优势：${a.strengths}；待提升：${a.needs}` : ""
+                          d ? `优势：${d.strengths}；待提升：${d.needs}` : ""
                         }
                       />
                     </td>
+                    {full && (
+                      <>
+                        <td>
+                          <span
+                            className={`data-badge ${status === "已填写" ? "green" : status === "待完善" ? "yellow" : "neutral"}`}
+                          >
+                            {status}
+                          </span>
+                        </td>
+                        <td>
+                          <button
+                            disabled={busy || working}
+                            aria-label={`${e.name}展开编辑`}
+                            onClick={() =>
+                              setExpanded(expanded === e.id ? "" : e.id)
+                            }
+                          >
+                            {expanded === e.id ? "收起" : "展开编辑"}
+                          </button>
+                        </td>
+                      </>
+                    )}
                   </tr>
                   {full && expanded === e.id && (
                     <tr>
-                      <td colSpan={5}>
-                        <p className="original-development">
-                          原始优势：{p.raw[e.id]?.strengths ?? "未回收"}
-                          <br />
-                          原始待提升：{p.raw[e.id]?.needs ?? "未回收"}
-                          <br />
-                          原始发展建议：{p.raw[e.id]?.advice ?? "未回收"}
-                        </p>
+                      <td colSpan={7}>
                         <form
-                          key={JSON.stringify([a, p.plans[e.id]])}
+                          className="idp-editor"
+                          ref={form}
+                          key={JSON.stringify([e.id, d, p.plans[e.id]])}
                           onSubmit={(event) => {
                             event.preventDefault();
-                            const f = new FormData(event.currentTarget);
-                            void change((n) => {
-                              const before = {
-                                assessment: n.current[e.id]?.assessment,
-                                plan: n.plans[e.id],
-                              };
-                              const copy = structuredClone(before);
-                              if (n.current[e.id])
-                                for (const k of [
-                                  "strengths",
-                                  "needs",
-                                  "advice",
-                                ] as const)
-                                  n.current[e.id].assessment[k] = String(
-                                    f.get(k) ?? "",
-                                  );
-                              const plan = emptyPlan();
-                              for (const k of Object.keys(
-                                plan,
-                              ) as (keyof typeof plan)[])
-                                plan[k] = String(f.get(k) ?? "");
-                              n.plans[e.id] = plan;
-                              audit(
-                                n,
-                                "发展信息与计划校准",
-                                `${e.id}: ${JSON.stringify(copy)} → ${JSON.stringify({ assessment: n.current[e.id]?.assessment, plan })}`,
-                              );
-                            }, "保存发展计划");
+                            void perform();
                           }}
                         >
-                          <fieldset disabled={busy}>
-                            <div className="development-fields">
-                              {(["strengths", "needs", "advice"] as const).map(
-                                (k, i) => (
-                                  <label key={k}>
-                                    {["优势", "待提升", "发展建议"][i]}
-                                    <textarea
-                                      name={k}
-                                      disabled={!p.raw[e.id]}
-                                      defaultValue={a?.[k] ?? ""}
-                                    />
-                                  </label>
-                                ),
-                              )}
-                              {(
-                                [
-                                  "goals",
-                                  "actions",
-                                  "mentor",
-                                  "measures",
-                                  "notes",
-                                ] as const
-                              ).map((k, i) => (
-                                <label key={k}>
-                                  {
-                                    [
-                                      "发展目标",
-                                      "行动措施",
-                                      "导师 / 辅导人",
-                                      "成功衡量标准",
-                                      "备注",
-                                    ][i]
-                                  }
+                          <fieldset disabled={busy || working}>
+                            <div className="idp-editor-grid">
+                              {planFields.map((k, i) => (
+                                <label
+                                  key={k}
+                                  className={`idp-field field-${k}`}
+                                >
+                                  <span
+                                    className={
+                                      k === "strengths"
+                                        ? "strength-title"
+                                        : k === "needs"
+                                          ? "needs-title"
+                                          : ""
+                                    }
+                                  >
+                                    {i < 2 ? (
+                                      ""
+                                    ) : (
+                                      <span aria-hidden="true">
+                                        {
+                                          [
+                                            "",
+                                            "",
+                                            "✦",
+                                            "◎",
+                                            "▦",
+                                            "♟",
+                                            "✓",
+                                            "✎",
+                                          ][i]
+                                        }{" "}
+                                      </span>
+                                    )}
+                                    {
+                                      [
+                                        "优势",
+                                        "待提升",
+                                        "发展建议",
+                                        "发展目标（6-12个月）",
+                                        "具体行动措施与时间节点",
+                                        "导师 / 辅导人",
+                                        "成功衡量标准",
+                                        "备注",
+                                      ][i]
+                                    }
+                                  </span>
                                   <textarea
                                     name={k}
-                                    defaultValue={p.plans[e.id]?.[k] ?? ""}
+                                    disabled={i < 3 && !p.raw[e.id]}
+                                    defaultValue={
+                                      currentDevelopment(p, e.id)[k]
+                                    }
+                                    placeholder={
+                                      [
+                                        "未回收",
+                                        "未回收",
+                                        "未回收",
+                                        "如：提升跨部门项目管理能力，为接任目标岗位做好准备",
+                                        "Q1：参加相关培训\nQ2：主导一次跨团队项目\nQ3：接受阶段复盘",
+                                        "指定导师或辅导人",
+                                        "如：完成项目目标、通过阶段评审、获得相关岗位认证",
+                                        "补充特殊支持、调动限制或其他说明",
+                                      ][i]
+                                    }
                                   />
                                 </label>
                               ))}
                             </div>
                             {!p.raw[e.id] && (
-                              <p>
-                                尚未回收评估，可先维护发展计划；回收后可校准原始发展信息。
+                              <p className="muted">
+                                尚未回收评估，可先维护发展计划；回收后可校准发展信息。
                               </p>
                             )}
                             <button className="primary">保存</button>

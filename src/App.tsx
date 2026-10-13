@@ -90,14 +90,20 @@ export default function App() {
     setP(n);
     setMessage("已加密保存");
   }
-  async function change(fn: (n: Project) => void, action: string) {
+  async function change(
+    fn: (n: Project) => void,
+    action: string,
+  ): Promise<Project | undefined> {
+    let saved: Project | undefined;
     if (p)
       await run(async () => {
         const n = applyChange(p, fn, action);
         await vault.saveProject(localProjectId || n.id, n, password);
         setP(n);
         setMessage("已加密保存");
+        saved = n;
       });
+    return saved;
   }
   async function login() {
     await run(async () => {

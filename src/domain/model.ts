@@ -132,7 +132,19 @@ export type Project = {
   plans: Record<string, Plan>;
   receipts: Record<string, Submission>;
   logs: Log[];
-  batches: { id: string; name: string; at: string; html: string }[];
+  batches: {
+    id: string;
+    name: string;
+    at: string;
+    html: string;
+    summary?: {
+      total: number;
+      highPotentialHighPerformance: number;
+      mediumPotentialHighPerformance: number;
+      highPotentialMediumPerformance: number;
+      highRisk: number;
+    };
+  }[];
   keys: { publicKey: JsonWebKey; privateKey: JsonWebKey };
   returnSecrets: Record<string, string>;
 };

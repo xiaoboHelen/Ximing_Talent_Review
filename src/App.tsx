@@ -6,6 +6,7 @@ import {
   MobilityList,
   MobilityDistribution,
 } from "./features/Calibration";
+import { createBatch, defaultBatchName } from "./domain/batches";
 import { receiveAssessment } from "./domain/calibration";
 import { EvaluatorWorkspace } from "./features/EvaluatorWorkspace";
 import { MasterData } from "./features/MasterData";
@@ -755,67 +756,85 @@ export default function App() {
             <>
               <button
                 className="primary"
+                disabled={busy}
                 onClick={() => {
-                  const name = prompt("快照名称", project.name);
-                  if (name)
+                  const name = prompt(
+                    "快照名称",
+                    defaultBatchName(project.name),
+                  );
+                  if (name?.trim())
                     change(
-                      (n) =>
-                        n.batches.push({
-                          id: crypto.randomUUID(),
-                          name,
-                          at: new Date().toISOString(),
-                          html: report(n),
-                        }),
+                      (n) => n.batches.push(createBatch(n, name)),
                       "保存快照",
                     );
                 }}
               >
                 保存当前快照
               </button>
-              <table>
-                <thead>
-                  <tr>
-                    <th>名称</th>
-                    <th>时间</th>
-                    <th>操作</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {project.batches.map((b) => (
-                    <tr key={b.id}>
-                      <td>{b.name}</td>
-                      <td>{b.at}</td>
-                      <td>
-                        <button
-                          onClick={() => {
-                            const url = URL.createObjectURL(
-                              new Blob([b.html], {
-                                type: "text/html;charset=utf-8",
-                              }),
-                            );
-                            window.open(url, "_blank", "noopener");
-                            setTimeout(() => URL.revokeObjectURL(url), 60000);
-                          }}
-                        >
-                          查看
-                        </button>
-                        <button
-                          onClick={() => {
-                            if (confirm("删除快照？"))
-                              change((n) => {
-                                n.batches = n.batches.filter(
-                                  (x) => x.id !== b.id,
-                                );
-                              }, "删除快照");
-                          }}
-                        >
-                          删除
-                        </button>
-                      </td>
+              <div className="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>批次名称</th>
+                      <th>时间</th>
+                      <th>盘点人数</th>
+                      <th>高潜高绩</th>
+                      <th>中潜高绩</th>
+                      <th>高潜中绩</th>
+                      <th>高风险</th>
+                      <th>操作</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {project.batches.map((b) => (
+                      <tr key={b.id}>
+                        <td>{b.name}</td>
+                        <td>{new Date(b.at).toLocaleString()}</td>
+                        <td>{b.summary?.total ?? "未记录"}</td>
+                        <td>
+                          {b.summary?.highPotentialHighPerformance ?? "未记录"}
+                        </td>
+                        <td>
+                          {b.summary?.mediumPotentialHighPerformance ??
+                            "未记录"}
+                        </td>
+                        <td>
+                          {b.summary?.highPotentialMediumPerformance ??
+                            "未记录"}
+                        </td>
+                        <td>{b.summary?.highRisk ?? "未记录"}</td>
+                        <td>
+                          <button
+                            onClick={() => {
+                              const url = URL.createObjectURL(
+                                new Blob([b.html], {
+                                  type: "text/html;charset=utf-8",
+                                }),
+                              );
+                              window.open(url, "_blank", "noopener");
+                              setTimeout(() => URL.revokeObjectURL(url), 60000);
+                            }}
+                          >
+                            查看
+                          </button>
+                          <button
+                            onClick={() => {
+                              if (confirm("删除快照？"))
+                                change((n) => {
+                                  n.batches = n.batches.filter(
+                                    (x) => x.id !== b.id,
+                                  );
+                                }, "删除快照");
+                            }}
+                          >
+                            删除
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </>
           )}
           {page === "操作日志" && (

@@ -11,6 +11,7 @@ import { idpPeople, currentDevelopment } from "../domain/development";
 import { orgValue } from "../domain/master-data";
 import { questionResult } from "../domain/scoring";
 import { reportStyles, paginationScript } from "./report-layout";
+import { dashboardGroups, dashboardInsights } from "../domain/dashboard";
 export const escapeHtml = (s: unknown) =>
   String(s ?? "").replace(
     /[&<>"']/g,
@@ -246,5 +247,8 @@ export function report(p: Project) {
     [9, 13, 14, 7, 7, 7, 6, 37],
     "✅ 愿意　🈶 有条件　⛔ 不愿意；空白包括不了解、未回收、未回答或未配置。",
   );
-  return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${h(p.name)} 校准后报告</title><style>${reportStyles}</style></head><body><div class="toolbar"><button id="print" disabled>打印 / 保存 PDF</button><span id="status" role="status">正在分页…</span></div><div id="pages">${cover}</div><div id="sources">${nine}${succession}${idp}${plans}${risk}${wishes}</div><template id="footer">${footer}</template><noscript>请启用浏览器 JavaScript 以生成分页报告。</noscript><script>${paginationScript}</script></body></html>`;
+  const dg = dashboardGroups(p, "nine"), dr = dashboardGroups(p, "risk"), di = dashboardInsights(p);
+  const chart = (groups: typeof dg, mode: "percent"|"count"|"pie") => groups.map((g, index) => `<div class="report-dash-group${index === 0 ? " overall" : ""}"><h3>${h(g.name)}（共${g.total}人）</h3><small class="report-dash-mode">${mode === "percent" ? "百分比堆积分布条" : mode === "count" ? "人数堆积分布条" : "饼状分布图"}</small>${mode === "pie" ? `<div class="report-dash-pie" style="background:conic-gradient(${g.items.map((x,j)=>`${x.color} ${g.total?g.items.slice(0,j).reduce((a,y)=>a+y.count,0)/g.total*100:0}% ${g.total?g.items.slice(0,j+1).reduce((a,y)=>a+y.count,0)/g.total*100:0}%`).join(",")})"></div>` : `<div class="report-dash-bar">${g.items.map(x=>`<i style="background:${x.color};width:${(mode === "count" ? x.count/Math.max(...groups.map(v=>v.total),1) : x.count/(g.total||1))*100}%" title="${h(x.label)}：${x.count}人"></i>`).join("")}</div>`}<div class="report-dash-legend">${g.items.map(x=>`<span><i style="background:${x.color}"></i>${h(x.label)}（${x.count}人${g.total ? `，${(x.count/g.total*100).toFixed(1)}%` : ""}）</span>`).join("")}</div></div>`).join("");
+  const dashboard = `<section class="dashboard-source" data-number="7" data-title="人才分布与部门对比"><h2>人才分布与部门对比</h2><h3>九宫格分布</h3>${chart(dg, p.dashboardPreferences?.potential || "percent")}<div class="report-insight"><h3>人才关键洞察</h3><p>${h(di.insight)}</p></div><div class="report-density"><h3>人才密度分析</h3><p>${h(di.density)}</p></div><h3>离职风险分布</h3>${chart(dr, p.dashboardPreferences?.risk || "percent")}</section>`;
+  return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${h(p.name)} 校准后报告</title><style>${reportStyles}</style></head><body><div class="toolbar"><button id="print" disabled>打印 / 保存 PDF</button><span id="status" role="status">正在分页…</span></div><div id="pages">${cover}</div><div id="sources">${nine}${succession}${idp}${plans}${risk}${wishes}${dashboard}</div><template id="footer">${footer}</template><noscript>请启用浏览器 JavaScript 以生成分页报告。</noscript><script>${paginationScript}</script></body></html>`;
 }

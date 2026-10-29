@@ -94,6 +94,7 @@ export type Submission = {
 };
 export type Log = { id: string; at: string; action: string; detail: string };
 export type Project = {
+  dashboardPreferences?: { potential: "percent" | "count" | "pie"; risk: "percent" | "count" | "pie" };
   calibration?: {
     nine: string[];
     succession: string[];

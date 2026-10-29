@@ -557,3 +557,6 @@ domain/batches提供defaultBatchName和createBatch，原子生成名称、时间
 ## 校准后报告修订（2026-10-29，已确认）
 
 reports/report负责六章数据和静态模板，report-layout负责样式与独立HTML内运行的分页逻辑；复用calibration、development、scoring与master-data选择器。不新增业务字段，不改回收协议。报告和快照仍共用report入口，分页只修改导出文件DOM。
+### 人才分布与报告第七章
+
+仪表盘通过 `dashboardGroups` 和 `dashboardInsights` 计算当前校准分布，`DashboardDistribution` 负责三种图表呈现和偏好保存。校准后报告将相同统计生成第七章表格并交由现有 16:9 分页器续页。

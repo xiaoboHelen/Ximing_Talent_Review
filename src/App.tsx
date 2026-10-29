@@ -5,6 +5,7 @@ import {
   RiskList,
   MobilityList,
   MobilityDistribution,
+  DashboardDistribution,
 } from "./features/Calibration";
 import { createBatch, defaultBatchName } from "./domain/batches";
 import { receiveAssessment } from "./domain/calibration";
@@ -599,64 +600,7 @@ export default function App() {
               {page === "人才仪表盘" ? (
                 <div className="panel">
                   <h2>人才分布与部门对比</h2>
-                  <MobilityDistribution p={project} />
-                  <p>
-                    统计采用当前校准结果；尚未回收的员工绩效使用导入值，潜力与风险显示未知。
-                  </p>
-                  {["绩效", "潜力", "风险参考"].map((label, i) => (
-                    <section key={label}>
-                      <h3>{label}</h3>
-                      {[...levels, "未知"].map((level) => {
-                        const count = project.employees.filter(
-                          (e) =>
-                            (i === 0
-                              ? currentPerformance(project, e)
-                              : i === 1
-                                ? (project.current[e.id]?.potential ?? "未知")
-                                : (project.current[e.id]?.risk ?? "未知")) ===
-                            level,
-                        ).length;
-                        return (
-                          <p key={level}>
-                            {level}{" "}
-                            <meter
-                              value={count}
-                              max={Math.max(project.employees.length, 1)}
-                            />{" "}
-                            {count} 人
-                          </p>
-                        );
-                      })}
-                    </section>
-                  ))}
-                  {[...new Set(project.employees.map((e) => e.department))].map(
-                    (d) => (
-                      <p key={d}>
-                        {d}：
-                        {
-                          project.employees.filter((e) => e.department === d)
-                            .length
-                        }{" "}
-                        人；高潜力{" "}
-                        {
-                          project.employees.filter(
-                            (e) =>
-                              e.department === d &&
-                              project.current[e.id]?.potential === "高",
-                          ).length
-                        }{" "}
-                        人；高风险{" "}
-                        {
-                          project.employees.filter(
-                            (e) =>
-                              e.department === d &&
-                              project.current[e.id]?.risk === "高",
-                          ).length
-                        }{" "}
-                        人
-                      </p>
-                    ),
-                  )}
+                  <DashboardDistribution p={project} onChange={(next) => run(async () => persist(next, "更新仪表盘图表方案"))} />
                 </div>
               ) : (
                 <>

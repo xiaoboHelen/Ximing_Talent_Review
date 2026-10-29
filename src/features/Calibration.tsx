@@ -33,6 +33,7 @@ import {
 import { developmentReasons } from "../domain/selectors";
 import { questionResult } from "../domain/scoring";
 import { orgValue } from "../domain/master-data";
+import { dashboardGroups, dashboardInsights, type ChartMode } from "../domain/dashboard";
 type Props = {
   p: Project;
   busy: boolean;
@@ -974,31 +975,24 @@ export function MobilityList({ p, busy, change }: Props) {
     </section>
   );
 }
-export function MobilityDistribution({ p }: { p: Project }) {
+export function DashboardDistribution({ p, onChange }: { p: Project; onChange?: (p: Project) => void }) {
+  const prefs = p.dashboardPreferences || { potential: "percent" as ChartMode, risk: "percent" as ChartMode };
+  const render = (kind: "nine"|"risk", mode: ChartMode) => dashboardGroups(p, kind).map((g,i) => {
+    const max = Math.max(...dashboardGroups(p,kind).map(x=>x.total),1);
+    const body = mode === "pie" ? <div className="dashboard-pie" style={{background:`conic-gradient(${g.items.map((x,j)=>`${x.color} ${g.total?g.items.slice(0,j).reduce((a,y)=>a+y.count,0)/g.total*100:0}% ${g.total?g.items.slice(0,j+1).reduce((a,y)=>a+y.count,0)/g.total*100:0}%`).join(",")})`}} /> : <div className="dashboard-bar">{g.items.map(x=><span key={x.key} title={`${x.label}：${x.count}人`} style={{background:x.color,width:`${(mode === "count" ? x.count/max : (g.total?x.count/g.total:0))*100}%`}} />)}</div>;
+    return <div className={`dashboard-group ${i===0?"overall":""}`} key={g.name}><h4>{g.name}（共{g.total}人）</h4>{body}<div className="dashboard-legend">{g.items.map(x=><span key={x.key}><i style={{background:x.color}} />{x.label}（{x.count}人）</span>)}</div></div>;
+  });
+  const selector=(kind:"nine"|"risk")=><select aria-label={kind === "nine" ? "九宫格图表方案" : "风险图表方案"} value={prefs[kind === "nine" ? "potential" : "risk"]} onChange={e=>onChange?.({...p,dashboardPreferences:{...prefs,[kind === "nine" ? "potential" : "risk"]:e.target.value as ChartMode}})}><option value="percent">百分比条</option><option value="count">人数条</option><option value="pie">饼图</option></select>;
+  const insight=dashboardInsights(p);
   return (
-    <section className="panel">
-      <h3>跨团队意愿分布</h3>
-      <p className="muted">
-        采用当前校准结果；每题以有效回答人数为分母，“不了解”单列。
-      </p>
-      {mobilityQuestions(p).map((q, i) => {
-        const values = p.employees
-          .filter((e) => p.raw[e.id])
-          .map((e) => p.current[e.id]?.assessment.mobility[i])
-          .filter((v) => wishes.includes(v));
-        return (
-          <p key={q.id}>
-            <strong>{q.text}：</strong>
-            {wishes
-              .map((v) => {
-                const n = values.filter((x) => x === v).length;
-                return `${v} ${n} 人（${values.length ? ((100 * n) / values.length).toFixed(1) : "0.0"}%）`;
-              })
-              .join(" / ")}
-            ；缺失或未回收 {p.employees.length - values.length} 人
-          </p>
-        );
-      })}
+    <section className="dashboard-distribution">
+      <div className="dashboard-section"><div className="dashboard-title"><h3>九宫格分布</h3>{selector("nine")}</div><div className="dashboard-groups">{render("nine",prefs.potential)}</div></div>
+      <div className="dashboard-insight"><h3>人才关键洞察</h3><p>{insight.insight}</p></div>
+      <div className="dashboard-density"><h3>人才密度分析</h3><p>{insight.density}</p></div>
+      <div className="dashboard-section"><div className="dashboard-title"><h3>离职风险分布</h3>{selector("risk")}</div><div className="dashboard-groups">{render("risk",prefs.risk)}</div></div>
     </section>
   );
+}
+export function MobilityDistribution({ p }: { p: Project }) {
+  return <section className="panel"><h3>跨团队意愿分布</h3><p className="muted">采用当前校准结果；每题以有效回答人数为分母，“不了解”单列。</p>{mobilityQuestions(p).map((q,i)=>{const values=p.employees.filter(e=>p.raw[e.id]).map(e=>p.current[e.id]?.assessment.mobility[i]).filter(v=>wishes.includes(v));return <p key={q.id}><strong>{q.text}：</strong>{wishes.map(v=>{const n=values.filter(x=>x===v).length;return `${v} ${n} 人（${values.length?((100*n)/values.length).toFixed(1):"0.0"}%）`;}).join(" / ")}；缺失或未回收 {p.employees.length-values.length} 人</p>;})}</section>;
 }

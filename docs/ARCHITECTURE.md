@@ -553,3 +553,7 @@ type AppError = {
 ## 盘点批次记录修订（2026-10-27，已确认）
 
 domain/batches提供defaultBatchName和createBatch，原子生成名称、时间、HTML及统计值；Project.batches的summary为可选兼容字段。App通过既有change加密保存边界写入，保存失败不更新列表；取消和空名称无写入。
+
+## 校准后报告修订（2026-10-29，已确认）
+
+reports/report负责六章数据和静态模板，report-layout负责样式与独立HTML内运行的分页逻辑；复用calibration、development、scoring与master-data选择器。不新增业务字段，不改回收协议。报告和快照仍共用report入口，分页只修改导出文件DOM。
